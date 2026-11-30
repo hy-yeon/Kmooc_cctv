@@ -72,6 +72,17 @@ const portraitSvg = (() => {
       <rect x="35" y="52" width="9" height="3" rx="1.5" fill="${INK}"/><rect x="56" y="52" width="9" height="3" rx="1.5" fill="${INK}"/>
       <ellipse cx="44" cy="70" rx="2.5" ry="2" fill="${INK}"/><ellipse cx="56" cy="70" rx="2.5" ry="2" fill="${INK}"/>
       <path d="M44 79 H56" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>` },
+    곰: { shirt: "#4a4f6b", face: `
+      <circle cx="28" cy="34" r="10" fill="#6b4226" stroke="${INK}" stroke-width="2.5"/><circle cx="28" cy="34" r="5" fill="#b98b5e"/>
+      <circle cx="72" cy="34" r="10" fill="#6b4226" stroke="${INK}" stroke-width="2.5"/><circle cx="72" cy="34" r="5" fill="#b98b5e"/>
+      <ellipse cx="50" cy="58" rx="30" ry="29" fill="#6b4226" stroke="${INK}" stroke-width="2.5"/>
+      <ellipse cx="50" cy="70" rx="14" ry="11" fill="#b98b5e"/>
+      ${eye(39, 54)}${eye(61, 54)}<ellipse cx="50" cy="65" rx="5" ry="3.5" fill="${INK}"/>${smile(72)}` },
+    코알라: { shirt: "#3a3f48", face: `
+      <circle cx="25" cy="42" r="14" fill="#9aa0a6" stroke="${INK}" stroke-width="2.5"/><circle cx="25" cy="42" r="7" fill="#e6e8ea"/>
+      <circle cx="75" cy="42" r="14" fill="#9aa0a6" stroke="${INK}" stroke-width="2.5"/><circle cx="75" cy="42" r="7" fill="#e6e8ea"/>
+      <ellipse cx="50" cy="60" rx="28" ry="27" fill="#9aa0a6" stroke="${INK}" stroke-width="2.5"/>
+      ${eye(39, 55)}${eye(61, 55)}<rect x="44" y="58" width="12" height="16" rx="6" fill="${INK}"/>` },
   };
   const UNKNOWN = { shirt: "#1b1e28", bg: "#5a5f6b", face: `
       <ellipse cx="50" cy="58" rx="27" ry="29" fill="#1b1e28"/>
@@ -88,3 +99,160 @@ const portraitSvg = (() => {
     </svg>`;
   };
 })();
+
+// ============================================================
+// Pixel — 도트(픽셀) 그래픽 도우미
+//  - Pixel.replace(svg, unit): 화면의 <svg> 그림을 진짜 도트 그림(캔버스)으로 바꿔 끼운다.
+//      작은 캔버스에 그린 뒤 ① 반투명 가장자리를 없애고 ② 색을 그림에 쓰인 색으로만 맞춰(팔레트) 각지게 만든다.
+//      unit = SVG 몇 칸이 도트 하나가 될지 (클수록 도트가 굵다).
+//      그림 속 글자(<text>)는 그림에서 빼고, 도트 그림 위에 보통 글자(HTML)로 올린다.
+//  - portraitPx(동물) → 도트 증명사진 <img> 글자 (책 · 코르크 보드 · 전화 창)
+//  - 화면 곳곳의 무늬(코르크 · 나무 책상 · 벽 · 종이 · 금속)도 도트 타일로 만들어 CSS 변수(--tex-…)로 넘긴다.
+// ============================================================
+const Pixel = (() => {
+  const NS = "http://www.w3.org/2000/svg";
+
+  const hexes = (txt) => {
+    const out = new Set(["#000000", "#ffffff"]);
+    (txt.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).forEach((h) => {
+      if (h.length === 4) h = "#" + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+      out.add(h.toLowerCase());
+    });
+    return [...out].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  };
+
+  // 반투명 가장자리 → 완전 투명/불투명, 색 → 팔레트에서 가장 가까운 색 (번진 색이 없는 진짜 도트)
+  function crisp(c, palette) {
+    const g = c.getContext("2d"), img = g.getImageData(0, 0, c.width, c.height), d = img.data, memo = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 110) { d[i + 3] = 0; continue; }
+      d[i + 3] = 255;
+      const key = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      let best = memo.get(key);
+      if (!best) {
+        let bd = Infinity;
+        palette.forEach((p) => { const dd = (p[0] - d[i]) ** 2 + (p[1] - d[i + 1]) ** 2 + (p[2] - d[i + 2]) ** 2; if (dd < bd) { bd = dd; best = p; } });
+        memo.set(key, best);
+      }
+      d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2];
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
+  // SVG 글자 → 작은 도트 캔버스 (Promise)
+  function rasterize(svgText, w, h) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(crisp(c, hexes(svgText)));
+      };
+      img.onerror = () => resolve(null);
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText);
+    });
+  }
+
+  function replace(svg, unit) {
+    if (!svg || !svg.viewBox || !svg.viewBox.baseVal) return;
+    const vb = svg.viewBox.baseVal, u = unit || 3.5;
+    const w = Math.max(8, Math.round(vb.width / u)), h = Math.max(8, Math.round(vb.height / u));
+    const clone = svg.cloneNode(true);
+    const texts = [...svg.querySelectorAll("text")];
+    clone.querySelectorAll("text").forEach((t) => t.remove());
+    clone.setAttribute("xmlns", NS);
+    clone.setAttribute("width", vb.width);
+    clone.setAttribute("height", vb.height);
+    clone.removeAttribute("class"); clone.removeAttribute("style");
+    rasterize(new XMLSerializer().serializeToString(clone), w, h).then((c) => {
+      if (!c || !svg.parentNode) return;
+      c.className = ((svg.getAttribute("class") || "") + " px").trim();
+      if (svg.id) c.id = svg.id;
+      ["role", "aria-label", "aria-hidden"].forEach((a) => { if (svg.hasAttribute(a)) c.setAttribute(a, svg.getAttribute(a)); });
+      svg.replaceWith(c);
+      if (!texts.length) return;
+      // 글자는 그림이 아니라 보통 글자(HTML)로: 캔버스와 같은 자리 · 같은 크기의 상자를 겹치고 그 안에 놓는다
+      const over = document.createElement("div");
+      over.className = "px-text";
+      over.setAttribute("aria-hidden", "true");
+      const spans = texts.map((t) => {
+        const sp = document.createElement("span");
+        sp.textContent = t.textContent;
+        const x = Number(t.getAttribute("x")) - vb.x, y = Number(t.getAttribute("y")) - vb.y;
+        const anchor = t.getAttribute("text-anchor") || "start";
+        sp.style.left = (x / vb.width) * 100 + "%";
+        sp.style.top = (y / vb.height) * 100 + "%";
+        sp.style.transform = `translate(${anchor === "middle" ? "-50%" : anchor === "end" ? "-100%" : "0"}, -82%)`;
+        sp.style.color = t.getAttribute("fill") || "#000";
+        sp.style.fontWeight = t.getAttribute("font-weight") || "400";
+        if (t.getAttribute("font-family")) sp.style.fontFamily = t.getAttribute("font-family");
+        sp.dataset.size = t.getAttribute("font-size") || "10";
+        over.appendChild(sp);
+        return sp;
+      });
+      c.after(over);
+      const sync = () => {
+        over.style.left = c.offsetLeft + "px"; over.style.top = c.offsetTop + "px";
+        over.style.width = c.offsetWidth + "px"; over.style.height = c.offsetHeight + "px";
+        const k = c.offsetHeight / vb.height;
+        spans.forEach((sp) => { sp.style.fontSize = Number(sp.dataset.size) * k + "px"; });
+      };
+      sync();
+      if (typeof ResizeObserver === "function") new ResizeObserver(sync).observe(c);
+      window.addEventListener("resize", sync);
+    });
+  }
+
+  // 증명사진: 동물마다 한 번만 도트로 그려 둔다
+  const cache = {};
+  const ANIMALS = ["햄스터", "토끼", "게코도마뱀", "고양이", "오소리", "사슴", "고슴도치", "염소", "카피바라", "곰", "코알라", ""];
+  ANIMALS.forEach((a) => {
+    const svg = portraitSvg(a || null).replace("<svg ", `<svg xmlns="${NS}" width="100" height="120" `);
+    rasterize(svg, 34, 41).then((c) => {
+      if (!c) return;
+      cache[a] = c.toDataURL();
+      document.querySelectorAll(`img.portrait-px[data-animal="${a}"]`).forEach((im) => { im.src = cache[a]; });
+    });
+  });
+  function portrait(animal) {
+    const key = ANIMALS.includes(animal) ? animal : "";
+    return `<img class="px portrait-px" data-animal="${key}" alt="${animal || "미등록"} 증명사진" src="${cache[key] || ""}">`;
+  }
+
+  // ---- 도트 무늬 타일 (CSS 배경으로 쓴다) ----
+  function tile(name, w, h, draw) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    let seed = name.length * 977 + w * 31;
+    const r = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    draw(g, r, w, h);
+    document.documentElement.style.setProperty("--tex-" + name, `url(${c.toDataURL()})`);
+  }
+  const dots = (g, r, w, h, n, colors) => { for (let i = 0; i < n; i++) { g.fillStyle = colors[(r() * colors.length) | 0]; g.fillRect((r() * w) | 0, (r() * h) | 0, 1, 1); } };
+  tile("cork", 16, 16, (g, r, w, h) => {
+    g.fillStyle = "#a8774a"; g.fillRect(0, 0, w, h);
+    dots(g, r, w, h, 70, ["#8a5d35", "#c49262", "#6e4628", "#b5845a"]);
+  });
+  tile("wood", 48, 16, (g, r, w, h) => {
+    g.fillStyle = "#4a3526"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#3e2c1f"; g.fillRect(0, 5, w, 2); g.fillRect(0, 12, w, 1);
+    for (let i = 0; i < 14; i++) { g.fillStyle = r() > 0.5 ? "#55402e" : "#35261b"; g.fillRect((r() * w) | 0, (r() * h) | 0, 2 + ((r() * 6) | 0), 1); }
+    g.fillStyle = "#2a1d14"; g.fillRect(w - 1, 0, 1, h); g.fillRect(0, h - 1, w, 1);
+  });
+  tile("wall", 16, 16, (g, r, w, h) => {
+    g.fillStyle = "#1b2132"; g.fillRect(0, 0, w, h);
+    dots(g, r, w, h, 18, ["#202739", "#171c2b"]);
+    g.fillStyle = "#151a28"; g.fillRect(15, 0, 1, 16);
+  });
+  tile("noise", 16, 16, (g, r, w, h) => { dots(g, r, w, h, 26, ["rgba(0,0,0,.07)", "rgba(255,255,255,.12)", "rgba(90,60,20,.08)"]); });
+  tile("metal", 8, 8, (g, r, w, h) => {
+    g.fillStyle = "#2b2f38"; g.fillRect(0, 0, w, h);
+    dots(g, r, w, h, 10, ["#323744", "#252830", "#383d4a"]);
+  });
+
+  return { replace, portrait };
+})();
+const portraitPx = Pixel.portrait;

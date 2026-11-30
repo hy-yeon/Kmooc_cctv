@@ -14,25 +14,33 @@
       <h1>동물 아파트 야간 경비</h1>
       <p class="intro-lead">영상은 거짓말을 해도, 데이터는 거짓말을 안 한다.</p>
       <ol class="intro-rules">
-        <li>CCTV 복도를 <b>◀ ▶ 로 둘러보며</b> 이상한 것을 찾는다.</li>
-        <li>책장의 <b>출입표 · 택배장부</b>를 열어, 문장의 빈칸을 골라 기록을 필터링한다. (코딩을 몰라도 OK, 고급 모드에선 코드를 직접 써도 된다)</li>
-        <li><b>REPORT 보드</b>의 빈칸을 모두 채운 뒤, <b>✓ 정상 / ✗ 신고</b> 를 고른다. 맞았는지는 근무가 끝나야 안다.</li>
+        <li>밤 <b>22:00 → 01:00</b>. 알람이 울리면 <b>CCTV 카메라</b>를 바꿔 가며 이상한 것을 찾아 누르고, 전화가 오면 받는다.</li>
+        <li>책장의 <b>출입표 · 택배장부</b>를 열어 문장의 빈칸을 골라 기록을 필터링한다. (고급 모드에선 코드를 직접 써도 된다)</li>
+        <li>근거를 찾았으면 <b>정상처리 · 신고 · 추가조사</b> 중 하나로 판단한다.</li>
+        <li><b>안전도</b>는 높게, <b>피로도</b>는 낮게. 졸리면 머그컵을 눌러 커피를 마신다.</li>
       </ol>
-      <p class="intro-note">8층까지 순찰하고 보고서와 마지막 추리를 마치면 근무 완료. 경고장 3장이면 해고!</p>
+      <p class="intro-note">01:00에 안전도 60 이상이면 근무 성공. 피로도 100이나 안전도 0이면 바로 실패!</p>
       <button id="btn-start" class="primary big">야간 근무 시작 ▶</button>
     </section>
 
     <section id="game" class="hidden">
       <header class="topbar">
-        <span id="floor-label"></span>
+        <span class="clock-box"><b id="clock">22:00</b><span class="shift">야간 근무 · 22:00 → 01:00</span></span>
         <span class="topbar-right">
+          <span class="meter safety" title="안전도: 01:00에 60 이상이면 성공">
+            <span class="m-label">안전도</span>
+            <span class="m-bar"><i id="safety-fill"></i><em class="m-mark" style="left:60%"></em></span>
+          </span>
+          <span class="meter fatigue" title="피로도: 70 넘으면 CCTV가 흐려지고, 100이면 실패">
+            <span class="m-label">피로도</span>
+            <span class="m-bar"><i id="fatigue-fill"></i><em class="m-mark" style="left:70%"></em></span>
+          </span>
           <button id="btn-mute" class="icon-btn" type="button" aria-pressed="false">소리 켜짐</button>
-          <span id="hearts" class="hidden" role="img"></span>
         </span>
       </header>
 
       <div class="desk" id="desk">
-        <!-- 왼쪽: 책장(출입표 · 택배장부) · TIP 메모 · 이달의 직원 액자 -->
+        <!-- 왼쪽: 책장(출입표 · 택배장부) · 이달의 직원 액자 -->
         <div class="left">
           <div class="shelf">
             <div class="shelf-books">
@@ -41,7 +49,6 @@
             </div>
             <div class="shelf-board" aria-hidden="true"></div>
           </div>
-          <div id="tip" class="tip-note"></div>
           <svg class="frame" viewBox="0 0 120 150" role="img" aria-label="이달의 직원 액자 (장식)">
             <rect x="4" y="4" width="112" height="134" rx="4" fill="#5b3a22" stroke="#2b1d14" stroke-width="3" />
             <rect x="14" y="14" width="92" height="114" fill="#efe6c8" />
@@ -55,8 +62,9 @@
           </svg>
         </div>
 
-        <!-- 가운데: CCTV 모니터 + 좌우 버튼 -->
+        <!-- 가운데: CCTV 모니터 + 카메라 전환 -->
         <div class="monitor">
+          <div id="toast" class="toast" role="status" aria-live="polite"></div>
           <div class="monitor-bezel">
             <div class="cctv" id="view">
               <div id="cctv-screen"></div>
@@ -68,69 +76,108 @@
               <span class="rec">● REC</span>
               <span id="cctv-cam" class="cam"></span>
               <span id="cctv-time" class="ts"></span>
-              <div id="lift" class="lift hidden"><span id="lift-text"></span></div>
             </div>
           </div>
-          <div class="pan-btns">
-            <button id="btn-left" class="pan" type="button" aria-label="왼쪽으로 보기">◀</button>
-            <p id="cctv-caption"></p>
-            <button id="btn-right" class="pan" type="button" aria-label="오른쪽으로 보기">▶</button>
+          <div class="cam-btns">
+            <button id="cam-prev" class="pan" type="button" aria-label="이전 카메라">◀</button>
+            <div class="cam-mid">
+              <div id="cam-tabs" class="cam-tabs"></div>
+              <p id="cctv-caption"></p>
+            </div>
+            <button id="cam-next" class="pan" type="button" aria-label="다음 카메라">▶</button>
           </div>
         </div>
 
-        <!-- 오른쪽: REPORT 보드(✓ ✗) · 아파트 수칙 -->
+        <!-- 오른쪽: 아파트 수칙 · 업무 게시판 -->
         <aside class="side">
-          <div class="report-unit">
-            <button id="board-btn" class="report-screen" type="button">
-              <span class="rs-line short" aria-hidden="true"></span>
-              <b>REPORT 보드</b>
-              <span id="board-status" class="board-status"></span>
-              <span class="rs-line" aria-hidden="true"></span>
-            </button>
-            <div class="report-btns">
-              <div class="verdict-one">
-                <button id="btn-next" class="round ok" type="button" aria-label="정상 · 다음 층으로">✓</button>
-                <span>정상</span>
-              </div>
-              <div class="verdict-one">
-                <button id="btn-report" class="round bad" type="button" aria-label="신고 · 이상 신고">✗</button>
-                <span>신고</span>
-              </div>
-            </div>
-            <button id="btn-continue" class="primary hidden" type="button">근무 기록 넘기기 ▶</button>
-          </div>
-          <div id="rules" class="rules-paper" aria-label="아파트 수칙 (장식)"></div>
+          <div id="rules" class="rules-paper" aria-label="아파트 수칙"></div>
+          <section class="task-board" aria-label="업무 게시판">
+            <h4>업무 게시판 <span id="board-count"></span></h4>
+            <div id="board-list" class="board-list"></div>
+          </section>
         </aside>
 
-        <!-- 책상 위: 머그컵 · 연필 · 키보드 · 마우스 (장식) -->
-        <div class="desk-top" aria-hidden="true">
-          <svg class="mug" viewBox="0 0 90 90" role="presentation">
-            <path d="M62 34 C82 34 82 64 62 64" fill="none" stroke="#14161b" stroke-width="9" />
-            <path d="M62 34 C80 34 80 64 62 64" fill="none" stroke="#7a2f2a" stroke-width="5" />
-            <path d="M10 22 L66 22 L62 80 C62 84 58 86 54 86 L22 86 C18 86 14 84 14 80 Z" fill="#8f3a31" stroke="#14161b" stroke-width="3" />
-            <ellipse cx="38" cy="22" rx="28" ry="7" fill="#2a1a12" stroke="#14161b" stroke-width="3" />
-            <path d="M24 12 C20 6 28 4 24 -2 M38 12 C34 6 42 4 38 -2" fill="none" stroke="#9ab" stroke-width="2" opacity=".4" />
-            <rect x="22" y="44" width="28" height="16" rx="2" fill="#efe6c8" opacity=".85" />
-            <text x="36" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#8f3a31" font-family="monospace">경비실</text>
+        <!-- 책상 위: 머그컵(커피) · 연필 · 키보드 · 마우스 · 전화기 (그림은 game.js 가 도트로 바꾼다) -->
+        <div class="desk-top">
+          <button id="mug" class="mug-btn" type="button" aria-label="커피 마시기 (피로도 낮추기)">
+            <svg class="mug" viewBox="0 -6 90 96" role="presentation">
+              <path d="M62 34 C82 34 82 64 62 64" fill="none" stroke="#14161b" stroke-width="9" />
+              <path d="M62 34 C80 34 80 64 62 64" fill="none" stroke="#7a2f2a" stroke-width="5" />
+              <path d="M10 22 L66 22 L62 80 C62 84 58 86 54 86 L22 86 C18 86 14 84 14 80 Z" fill="#8f3a31" stroke="#14161b" stroke-width="3" />
+              <ellipse cx="38" cy="22" rx="28" ry="7" fill="#2a1a12" stroke="#14161b" stroke-width="3" />
+              <path class="steam" d="M24 12 C20 6 28 4 24 -2 M38 12 C34 6 42 4 38 -2" fill="none" stroke="#9ab" stroke-width="2" opacity=".6" />
+              <rect x="21" y="43" width="30" height="18" fill="#efe6c8" stroke="#14161b" stroke-width="2" />
+              <text x="36" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#8f3a31" font-family="monospace">경비실</text>
+            </svg>
+            <span id="mug-cd" class="mug-cd">커피</span>
+          </button>
+          <svg class="pencil" viewBox="0 0 160 60" role="presentation" aria-hidden="true">
+            <g transform="rotate(-14 80 30)">
+              <rect x="10" y="33" width="148" height="8" fill="#1a120c" />
+              <path d="M8 30 L26 21 L26 39 Z" fill="#e8c9a0" stroke="#14161b" stroke-width="2" />
+              <path d="M8 30 L14 27 L14 33 Z" fill="#2a241a" />
+              <rect x="26" y="21" width="108" height="18" fill="#e3b33c" stroke="#14161b" stroke-width="2" />
+              <rect x="27" y="22" width="106" height="4" fill="#f6d36b" />
+              <path d="M26 33 L134 33" stroke="#b98a2a" stroke-width="3" />
+              <rect x="134" y="21" width="10" height="18" fill="#9aa0a6" stroke="#14161b" stroke-width="2" />
+              <rect x="144" y="21" width="12" height="18" fill="#d98a8a" stroke="#14161b" stroke-width="2" />
+            </g>
           </svg>
-          <svg class="pencil" viewBox="0 0 160 30" role="presentation">
-            <path d="M8 15 L26 6 L26 24 Z" fill="#e8c9a0" stroke="#14161b" stroke-width="2" />
-            <path d="M8 15 L14 12 L14 18 Z" fill="#2a241a" />
-            <rect x="26" y="6" width="108" height="18" fill="#e3b33c" stroke="#14161b" stroke-width="2" />
-            <path d="M26 12 L134 12 M26 18 L134 18" stroke="#b98a2a" stroke-width="1.5" />
-            <rect x="134" y="6" width="10" height="18" fill="#9aa0a6" stroke="#14161b" stroke-width="2" />
-            <rect x="144" y="6" width="12" height="18" rx="3" fill="#d98a8a" stroke="#14161b" stroke-width="2" />
-          </svg>
-          <svg id="kb" class="keyboard" viewBox="0 0 490 176" role="presentation"></svg>
-          <svg id="ms" class="mouse" viewBox="0 0 100 170" role="presentation"></svg>
+          <svg id="kb" class="keyboard" viewBox="0 0 490 176" role="presentation" aria-hidden="true"></svg>
+          <svg id="ms" class="mouse" viewBox="0 0 100 170" role="presentation" aria-hidden="true"></svg>
+          <button id="phone" class="phone" type="button" aria-label="전화 받기">
+            <svg viewBox="0 0 164 132" role="presentation">
+              <!-- 그림자 -->
+              <path d="M10 112 L152 100 L158 116 L16 128 Z" fill="#1a120c" />
+              <!-- 몸통: 윗면 · 앞면 · 오른쪽 옆면 -->
+              <path d="M30 56 L126 48 L150 74 L12 86 Z" fill="#b84a3c" stroke="#0e0f12" stroke-width="2.5" />
+              <path d="M34 58 L124 50 L128 54 L36 62 Z" fill="#e07a6a" />
+              <path d="M14 84 L148 72 L150 74 L12 86 Z" fill="#d06a5c" />
+              <path d="M12 86 L150 74 L150 102 L12 116 Z" fill="#8f3a31" stroke="#0e0f12" stroke-width="2.5" />
+              <path d="M12 106 L150 93 L150 102 L12 116 Z" fill="#6e241d" />
+              <path d="M150 74 L156 80 L156 106 L150 102 Z" fill="#4e1914" stroke="#0e0f12" stroke-width="2" />
+              <!-- 앞면 스피커 구멍 -->
+              <g fill="#4e1914"><rect x="62" y="92" width="4" height="9" /><rect x="70" y="91" width="4" height="9" /><rect x="78" y="90" width="4" height="9" /><rect x="86" y="89" width="4" height="9" /><rect x="94" y="88" width="4" height="9" /></g>
+              <!-- 받침 다리 -->
+              <rect x="16" y="113" width="12" height="5" fill="#2a1a14" /><rect x="136" y="100" width="12" height="5" fill="#2a1a14" />
+              <!-- 다이얼 -->
+              <ellipse cx="82" cy="68" rx="30" ry="11" fill="#c9b98a" stroke="#0e0f12" stroke-width="2.5" />
+              <ellipse cx="82" cy="66" rx="28" ry="10" fill="#f3ead0" />
+              <g fill="#0e0f12">
+                <ellipse cx="60" cy="66" rx="3.2" ry="2" /><ellipse cx="64" cy="61" rx="3.2" ry="2" /><ellipse cx="72" cy="58" rx="3.2" ry="2" /><ellipse cx="82" cy="57" rx="3.2" ry="2" />
+                <ellipse cx="92" cy="58" rx="3.2" ry="2" /><ellipse cx="100" cy="61" rx="3.2" ry="2" /><ellipse cx="104" cy="66" rx="3.2" ry="2" /><ellipse cx="100" cy="71" rx="3.2" ry="2" />
+                <ellipse cx="64" cy="71" rx="3.2" ry="2" /><ellipse cx="72" cy="74" rx="3.2" ry="2" />
+              </g>
+              <ellipse cx="82" cy="66" rx="9" ry="3.6" fill="#b84a3c" stroke="#0e0f12" stroke-width="1.5" />
+              <ellipse cx="80" cy="65" rx="4" ry="1.4" fill="#e07a6a" />
+              <rect x="92" y="72" width="8" height="3" fill="#9aa0a6" stroke="#0e0f12" stroke-width="1" />
+              <!-- 수화기 받침 -->
+              <path d="M36 44 L44 43 L46 58 L38 59 Z" fill="#2a2d33" stroke="#0e0f12" stroke-width="2" />
+              <path d="M118 37 L126 36 L128 51 L120 52 Z" fill="#2a2d33" stroke="#0e0f12" stroke-width="2" />
+              <!-- 수화기 -->
+              <path d="M36 32 L126 24 L130 34 L40 42 Z" fill="#2a2d33" stroke="#0e0f12" stroke-width="2.5" />
+              <path d="M38 33 L124 25 L125 28 L39 36 Z" fill="#4a4e58" />
+              <path d="M40 42 L130 34 L130 40 L40 48 Z" fill="#16181d" stroke="#0e0f12" stroke-width="2" />
+              <ellipse cx="34" cy="42" rx="17" ry="8" fill="#2a2d33" stroke="#0e0f12" stroke-width="2.5" />
+              <ellipse cx="34" cy="39" rx="12" ry="4.5" fill="#4a4e58" />
+              <ellipse cx="34" cy="39" rx="6" ry="2" fill="#16181d" />
+              <ellipse cx="130" cy="34" rx="17" ry="8" fill="#2a2d33" stroke="#0e0f12" stroke-width="2.5" />
+              <ellipse cx="130" cy="31" rx="12" ry="4.5" fill="#4a4e58" />
+              <ellipse cx="130" cy="31" rx="6" ry="2" fill="#16181d" />
+              <!-- 꼬불꼬불 전화선 -->
+              <path d="M14 100 C2 100 2 94 8 92 C0 90 0 84 7 82 C-1 80 0 74 7 72 C0 70 1 64 8 63 C2 61 4 55 12 55 C6 53 10 47 20 47" fill="none" stroke="#16181d" stroke-width="3.5" />
+              <path d="M14 100 C2 100 2 94 8 92 C0 90 0 84 7 82 C-1 80 0 74 7 72 C0 70 1 64 8 63 C2 61 4 55 12 55" fill="none" stroke="#4a4e58" stroke-width="1.2" />
+            </svg>
+            <span class="phone-label">전화</span>
+          </button>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- 순서 중요: 데이터 → 조사 콘텐츠 → 고급 모드 → 조사 흐름 → 3D(three.js) → CCTV 장면 → 소리 → 게임 엔진 -->
+  <!-- 순서 중요: 기본 기록 → 사건 → 고급 모드 → 증명사진 → 장부 조사 → 3D(three.js) → CCTV → 소리 → 게임 엔진 -->
   <script src="data.js"></script>
-  <script src="boards.js"></script>
+  <script src="events.js"></script>
   <script src="advanced.js"></script>
   <script src="portraits.js"></script>
   <script src="investigate.js"></script>

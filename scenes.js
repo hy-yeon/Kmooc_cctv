@@ -1,25 +1,27 @@
 // ============================================================
-// scenes.js — CCTV 복도 연출 (PS1 레트로 스타일)
-//  복도를 옆에서 보는 고정 CCTV. 카메라는 복도를 따라 좌우로만 움직인다 (◀ ▶, 화면 끌기, ← →).
-//  이상현상은 숨어 있다: 카메라는 반대편 끝에서 시작하고, 이상현상을 눌러야(pick) 조사가 열린다.
-//  4 · 5 · 7층은 다가가면 갑자기 튀어나온다 (onScare 로 game.js 에 알린다).
-//  - CctvView.init(container) → CctvView.show(key, floor) → CctvView.pan(±1)
-//  - three.js 로 로우폴리 복도와 동물을 그리고, 저해상도로 렌더링해 크게 늘린다.
+// scenes.js — 아파트 CCTV 6대 (PS1 레트로 스타일)
+//  카메라는 움직이지 않는다. ◀ ▶ 로 보는 카메라(구역)를 바꾼다: B1 · 1F · 2F · 3F · 4F · 5F
+//  사건이 뜨면 그 구역에 사건 배우(동물 · 물건)가 나타나고, 화면에서 눌러야 조사가 시작된다.
+//  - CctvView.init(container) → CctvView.show("3F") → CctvView.addActor("E09", "3F")
+//  - CctvView.pick(x, y) → 누른 사건 id (없으면 null),  removeActor(id) 로 치운다
+//  - 몇몇 사건은 화면을 보고 있으면 갑자기 튀어나온다 (onScare 로 game.js 에 알린다)
+//  - three.js 로 로우폴리 공간과 동물을 그리고, 저해상도로 렌더링해 크게 늘린다.
 //    꼭짓점 떨림(vertex snapping), 픽셀 텍스처(NearestFilter), 낮은 프레임(20fps)
-//  - 키 = data.js 의 cctvScene
 //  - WebGL 을 못 쓰는 환경이면 조용히 포기한다 (게임은 자막만으로도 진행된다)
 // ============================================================
 
 const CctvView = (() => {
-  const W = 320, H = 180, FPS = 20, LAMP = 1.35;      // W,H: 꼭짓점 떨림 격자의 기준 해상도. 실제 렌더 크기는 화면 비율에 맞춘다(fit)
-  let renderer = null, scene = null, camera = null, actors = null;
-  let doors = [], plates = [], lamps = [];
-  let update = null, running = false, last = 0, acc = 0, time = 0, ok = false, host = null;
+  const W = 320, H = 180, FPS = 20, LAMP = 1.35;      // W,H: 꼭짓점 떨림 격자의 기준 해상도
+  let renderer = null, scene = null, camera = null;
+  let running = false, last = 0, acc = 0, time = 0, ok = false, host = null;
+  let current = "1F";
+  const rooms = {};                                    // 카메라 id → { group, actors, doors, extra }
+  const actors = {};                                   // 사건 id → { cam, group, update, targets, force, dwell }
+  let lamps = [];
 
-  // 카메라: 복도 앞쪽에서 뒷벽을 바라본다. x 만 움직인다.
-  const CAM = { y: 1.75, z: 11.5, lookY: 1.35, fov: 28 };
-  const PAN_STEP = 3.5;                                // ◀ ▶ 한 번에 움직이는 거리
-  const pan = { x: 0, target: 0, max: 0 };
+  // 카메라: 공간 앞쪽에서 뒷벽을 바라본다 (fit 에서 공간 전체가 보이도록 거리를 맞춘다)
+  const CAM = { y: 3.1, lookY: 1.15, lookZ: 0.3, fov: 34 };
+  let camZ = 13;
 
   // ---------- 재료 / 도형 도우미 ----------
   // PS1 느낌: 화면 좌표를 거친 격자에 맞춰 꼭짓점이 덜덜 떨리게 한다
@@ -77,89 +79,6 @@ const CctvView = (() => {
   function rand(seed) {              // 장면마다 같은 무늬가 나오도록 하는 간단한 난수
     let s = seed;
     return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
-  }
-
-  // ---------- 복도 (x 축으로 길게 뻗어 있다) ----------
-  const HALL = { halfLen: 15, back: -1.2, front: 6, height: 3 };
-  const DOOR_X = [-8, 0, 8];                           // 01호 · 02호 · 03호
-
-  function buildHall() {
-    const len = HALL.halfLen * 2, depth = HALL.front - HALL.back, midZ = (HALL.front + HALL.back) / 2;
-
-    const floorTex = pixelTexture(16, 16, (g) => {
-      g.fillStyle = "#3d4a4a"; g.fillRect(0, 0, 16, 16);
-      g.fillStyle = "#2b3535"; g.fillRect(0, 0, 8, 8); g.fillRect(8, 8, 8, 8);
-      g.fillStyle = "#465555"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
-    });
-    floorTex.repeat.set(len, depth);
-    const floor = put(scene, new THREE.PlaneGeometry(len, depth), lambert(0xffffff, { map: floorTex }), 0, 0, midZ);
-    floor.rotation.x = -Math.PI / 2;
-
-    const wallTex = pixelTexture(16, 32, (g) => {
-      const r = rand(7);
-      g.fillStyle = "#5c6660"; g.fillRect(0, 0, 16, 32);
-      for (let i = 0; i < 60; i++) { g.fillStyle = r() > 0.5 ? "#656f68" : "#535d57"; g.fillRect((r() * 16) | 0, (r() * 32) | 0, 1, 1); }
-      g.fillStyle = "#39413d"; g.fillRect(0, 22, 16, 10);      // 아래쪽 징두리
-      g.fillStyle = "#2c3330"; g.fillRect(0, 21, 16, 1);
-    });
-    const backTex = wallTex.clone(); backTex.needsUpdate = true; backTex.repeat.set(len / 2, 1);
-    put(scene, new THREE.PlaneGeometry(len, HALL.height), lambert(0xffffff, { map: backTex }), 0, HALL.height / 2, HALL.back);
-    [-1, 1].forEach((side) => {                                                         // 복도 양 끝 벽
-      const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(depth / 2, 1);
-      const wall = put(scene, new THREE.PlaneGeometry(depth, HALL.height), lambert(0xffffff, { map: t }), side * HALL.halfLen, HALL.height / 2, midZ);
-      wall.rotation.y = -side * Math.PI / 2;
-    });
-    const ceil = put(scene, new THREE.PlaneGeometry(len, depth), lambert(0x30363a), 0, HALL.height, midZ);
-    ceil.rotation.x = Math.PI / 2;
-
-    // 문과 문 사이의 창문 (밤하늘)
-    [-4, 4].forEach((x) => {
-      put(scene, box(1.0, 0.75, 0.05), lambert(0x1c2422), x, 1.65, HALL.back + 0.03);
-      put(scene, box(0.86, 0.6, 0.06), basic(0x0b1622), x, 1.65, HALL.back + 0.04);
-    });
-
-    // 문 3개 + 호수판 (뒷벽)
-    DOOR_X.forEach((x) => {
-      const g = new THREE.Group();
-      g.position.set(x, 0, HALL.back + 0.02);
-      put(g, box(1.25, 2.25, 0.1), lambert(0x232a28), 0, 1.12, 0);                       // 문틀
-      const hinge = new THREE.Group();                                                   // 경첩 (문이 열릴 때 회전)
-      hinge.position.set(-0.5, 0, 0.06);
-      const leaf = put(hinge, box(1.0, 2.05, 0.06), lambert(0x6b4a36), 0.5, 1.05, 0);
-      put(leaf, box(0.6, 0.5, 0.02), lambert(0x5a3d2c), 0, 0.45, 0.035);
-      put(leaf, box(0.6, 0.5, 0.02), lambert(0x5a3d2c), 0, -0.45, 0.035);
-      put(leaf, box(0.06, 0.06, 0.06), lambert(0xc9b26a), 0.38, -0.05, 0.06);            // 손잡이
-      g.add(hinge);
-      const plateMat = basic(0xffffff);
-      put(g, new THREE.PlaneGeometry(0.64, 0.28), plateMat, 0, 2.45, 0.07);
-      scene.add(g);
-      doors.push({ x, hinge });
-      plates.push(plateMat);
-    });
-
-    // 천장 등
-    [-11, -4, 4, 11].forEach((x) => {
-      const mat = basic(0xfff3c4);
-      put(scene, box(0.9, 0.06, 0.35), mat, x, HALL.height - 0.04, 0.4);
-      const light = new THREE.PointLight(0xffe6b0, LAMP, 10, 1.2);
-      light.position.set(x, 2.6, 0.6);
-      scene.add(light);
-      lamps.push({ mat, light });
-    });
-    scene.add(new THREE.AmbientLight(0x8fa3aa, 0.6));
-  }
-
-  function setRoomNumbers(floorNo) {
-    plates.forEach((material, i) => {
-      if (material.map) material.map.dispose();
-      material.map = pixelTexture(64, 28, (g) => {
-        g.fillStyle = "#d9d2b0"; g.fillRect(0, 0, 64, 28);
-        g.fillStyle = "#1c211f"; g.fillRect(0, 0, 64, 2); g.fillRect(0, 26, 64, 2); g.fillRect(0, 0, 2, 28); g.fillRect(62, 0, 2, 28);
-        g.font = "bold 20px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
-        g.fillText(String(floorNo * 100 + i + 1), 32, 15);
-      });
-      material.needsUpdate = true;
-    });
   }
 
   // ---------- 동물 (전부 +z, 즉 카메라 쪽을 본다) ----------
@@ -249,35 +168,6 @@ const CctvView = (() => {
     return g;
   }
 
-  function bear() {
-    const g = new THREE.Group();
-    const fur = lambert(0x6b4226), light = lambert(0xb98b5e), honey = lambert(0xf2b632);
-    const body = new THREE.Group(); g.add(body);
-    put(body, ball(0.8), fur, 0, 0.95, 0, 1, 1.12, 0.9);
-    put(body, ball(0.5), light, 0, 0.9, 0.42, 1, 1.1, 0.6);
-    const head = new THREE.Group(); head.position.set(0, 2.0, 0.1); body.add(head);
-    put(head, ball(0.46), fur);
-    put(head, ball(0.15), fur, -0.34, 0.36, 0);
-    put(head, ball(0.15), fur, 0.34, 0.36, 0);
-    put(head, box(0.34, 0.24, 0.26), light, 0, -0.12, 0.38);
-    put(head, box(0.12, 0.08, 0.06), basic(BLACK), 0, -0.04, 0.52);
-    eyes(head, 0.18, 0.1, 0.4, 0.07);
-    [-1, 1].forEach((s) => {                                                  // 뻗은 다리
-      put(g, box(0.36, 0.34, 0.75), fur, s * 0.5, 0.2, 0.62);
-      put(g, box(0.3, 0.28, 0.06), light, s * 0.5, 0.2, 1.0);
-    });
-    const pot = new THREE.Group(); pot.position.set(0, 0.48, 0.78); pot.userData.tag = "honey"; g.add(pot);  // 꿀단지
-    put(pot, cyl(0.3, 0.24, 0.5, 6), lambert(0x9c5a2c));
-    put(pot, cyl(0.27, 0.27, 0.04, 6), honey, 0, 0.26, 0);
-    const armL = put(body, box(0.26, 0.7, 0.26), fur, -0.72, 1.1, 0.3);
-    armL.rotation.set(-0.9, 0, 0.35);
-    const arm = new THREE.Group(); arm.position.set(0.7, 1.45, 0.2); body.add(arm);   // 퍼먹는 팔
-    put(arm, box(0.26, 0.8, 0.26), fur, 0, -0.4, 0);
-    const paw = put(arm, box(0.3, 0.2, 0.3), honey, 0, -0.85, 0);
-    g.userData = { body, head, arm, paw };
-    return g;
-  }
-
   function hedgehog() {
     const g = new THREE.Group();
     const neon = basic(0x39ff14);
@@ -364,268 +254,408 @@ const CctvView = (() => {
     if (b) b.scale.y = 1 + Math.sin(t * 2.4) * (amount || 0.03);
   };
 
-  // 카메라는 이상현상의 반대편 끝에서 시작한다 (-1 왼쪽 끝, +1 오른쪽 끝). 직접 둘러봐야 찾을 수 있다
-  const START = { hamster_clone: 1, gecko_moonwalk: -1, square_cat: -1, honey_bear: -1, neon_hedgehog: 1, koala_small_door: -1, empty_hall: -1, deer_boxes: 1 };
+  // ---------- 새 동물 · 물건 ----------
+  function capybara() {
+    const g = new THREE.Group();
+    const fur = lambert(0x9a6b45), dark = lambert(0x7a5235);
+    const body = new THREE.Group(); g.add(body);
+    put(body, box(1.2, 0.62, 0.7), fur, 0, 0.36, 0);
+    const head = new THREE.Group(); head.position.set(0.72, 0.52, 0); body.add(head);
+    put(head, box(0.5, 0.42, 0.46), fur);
+    put(head, box(0.26, 0.3, 0.4), dark, 0.32, -0.05, 0);                    // 뭉툭한 코
+    put(head, box(0.08, 0.08, 0.08), dark, -0.1, 0.25, -0.14);               // 귀
+    put(head, box(0.08, 0.08, 0.08), dark, -0.1, 0.25, 0.14);
+    const lids = [put(head, box(0.1, 0.025, 0.02), basic(BLACK), 0.12, 0.08, 0.235), put(head, box(0.1, 0.025, 0.02), basic(BLACK), 0.12, 0.08, -0.235)];
+    g.userData = { body, head, lids };
+    return g;
+  }
 
-  // 눌러서 "찾았다"가 되는 물체 · 갑자기 튀어나오기(점프 스케어)
-  let targets = [], onScare = null, foundHook = null;   // foundHook: 이상현상을 눌렀을 때 (아직 안 튀어나왔으면 바로 튀어나온다)
-  const target = (obj) => { targets.push(obj); return obj; };
-  const scare = () => { if (onScare) onScare(); };
-  // 카메라가 x 근처에 멈춰 dwell 초 동안 머물면 true (한 번만 쓰도록 부르는 쪽에서 막는다)
-  const watching = (x, range, dwellState, dwell, dt) => {
-    const near = Math.abs(pan.x - x) < range && Math.abs(pan.x - pan.target) < 0.3;
-    dwellState.t = near ? dwellState.t + dt : 0;
-    return dwellState.t >= dwell;
-  };
-  const ease = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
+  // 서 있는 곰 (상자를 안고 걷는다)
+  function standBear() {
+    const g = new THREE.Group();
+    const fur = lambert(0x6b4226), light = lambert(0xb98b5e);
+    const body = new THREE.Group(); g.add(body);
+    put(body, ball(0.62), fur, 0, 1.25, 0, 1, 1.25, 0.85);
+    put(body, ball(0.4), light, 0, 1.2, 0.3, 1, 1.2, 0.5);
+    const head = new THREE.Group(); head.position.set(0, 2.25, 0.05); body.add(head);
+    put(head, ball(0.4), fur);
+    put(head, ball(0.13), fur, -0.3, 0.3, 0);
+    put(head, ball(0.13), fur, 0.3, 0.3, 0);
+    put(head, box(0.3, 0.2, 0.22), light, 0, -0.1, 0.33);
+    put(head, box(0.1, 0.07, 0.05), basic(BLACK), 0, -0.04, 0.45);
+    eyes(head, 0.15, 0.08, 0.35, 0.06);
+    const legs = [-1, 1].map((s) => {
+      const p = new THREE.Group(); p.position.set(s * 0.28, 0.55, 0); g.add(p);
+      put(p, box(0.3, 0.55, 0.32), fur, 0, -0.27, 0);
+      return p;
+    });
+    [-1, 1].forEach((s) => { const a = put(body, box(0.22, 0.6, 0.22), fur, s * 0.5, 1.45, 0.3); a.rotation.x = -1.2; });
+    g.userData = { body, head, legs };
+    return g;
+  }
 
-  // ---------- 장면 (층별 이상현상) ----------
-  // 좌표: x = 복도를 따라 (문 01호 -8 · 02호 0 · 03호 8), z = 뒷벽(-1.2) → 카메라 쪽
-  const SCENES = {
-    // 1층: 101호 앞에서 햄스터가 끝없이 불어난다
-    hamster_clone(root) {
-      const sack = new THREE.Group(); sack.position.set(-6.4, 0, -0.6); root.add(sack);   // 해바라기씨 봉지
-      put(sack, box(0.34, 0.32, 0.22), lambert(0xd8c27a), 0, 0.16, 0);
-      put(sack, box(0.36, 0.06, 0.24), lambert(0xb89a4a), 0, 0.33, 0);
-      put(sack, box(0.12, 0.12, 0.02), lambert(0x3a2a14), 0, 0.17, 0.115);
-      for (let i = 0; i < 7; i++) put(sack, box(0.04, 0.02, 0.025), lambert(0x2a2a2a), -0.3 + i * 0.07, 0.01, 0.2 + (i % 3) * 0.05);
-      const tints = [0xd9a066, 0xe6c79a, 0xc68642];
-      const r = rand(11), list = [];
-      const spawn = (x, z, pop) => {
-        const h = target(hamster(tints[list.length % tints.length]));
-        h.position.set(x, 0, z);
-        list.push({ h, vx: (r() > 0.5 ? 1 : -1) * (0.6 + r() * 0.9), vz: (r() - 0.5) * 0.8, born: pop ? time : -10, phase: r() * 6 });
-        root.add(h);
-      };
-      spawn(-8.4, -0.3, false); spawn(-7.5, 0.4, false);
-      let nextAt = 1.5;
-      return (t, dt) => {
-        if (list.length < 9 && t > nextAt) {          // 9마리에서 멈춘다 (보드의 "6마리 이상"과 맞도록)
-          const parent = list[(r() * list.length) | 0].h.position;
-          spawn(parent.x, parent.z, true);
-          nextAt = t + Math.max(0.25, 1.1 - list.length * 0.03);
-        }
-        list.forEach((o) => {
-          const p = o.h.position;
-          p.x += o.vx * dt; p.z += o.vz * dt;
-          if (p.x < -12.5 || p.x > -2) { o.vx = -o.vx; p.x = Math.max(-12.5, Math.min(-2, p.x)); }
-          if (p.z < -0.8 || p.z > 2) { o.vz = -o.vz; p.z = Math.max(-0.8, Math.min(2, p.z)); }
-          o.h.rotation.y = Math.atan2(o.vx, o.vz);
-          const grow = Math.min(1, (t - o.born) / 0.4);
-          o.h.scale.setScalar(grow * 1.5);
-          o.h.position.y = Math.abs(Math.sin(t * 9 + o.phase)) * 0.05;
-          breathe(o.h, t + o.phase, 0.05);
+  // 의문의 그림자: 검은 사람 모양 + 빨간 눈
+  function shadowMan() {
+    const g = new THREE.Group();
+    const dark = basic(0x020203, { transparent: true, opacity: 0.92 });
+    const body = new THREE.Group(); g.add(body);
+    put(body, box(0.62, 1.5, 0.22), dark, 0, 0.95, 0);
+    put(body, ball(0.3, 1), dark, 0, 1.95, 0);
+    [-1, 1].forEach((s) => { const a = put(body, box(0.14, 1.1, 0.14), dark, s * 0.42, 1.05, 0); a.rotation.z = s * 0.08; });
+    const glow = basic(0xff2a2a);
+    const eyesM = [put(body, box(0.08, 0.04, 0.04), glow, -0.1, 1.98, 0.27), put(body, box(0.08, 0.04, 0.04), glow, 0.1, 1.98, 0.27)];
+    g.userData = { body, dark, eyesM };
+    return g;
+  }
+
+  function cardboardMat() {
+    return lambert(0xffffff, { map: pixelTexture(16, 16, (g) => {
+      g.fillStyle = "#b98a55"; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = "#9c7040"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+      g.fillStyle = "#e3cfa0"; g.fillRect(6, 0, 4, 16);
+    }) });
+  }
+
+  // 글자 표지판 (호수판 · 안내판)
+  function sign(parent, text, x, y, z, w, h, bg, fg) {
+    const pw = 96, ph = Math.max(20, Math.round((pw * h) / w));
+    const tex = pixelTexture(pw, ph, (g) => {
+      g.fillStyle = bg || "#d9d2b0"; g.fillRect(0, 0, pw, ph);
+      g.fillStyle = fg || "#1c211f"; g.fillRect(0, 0, pw, 2); g.fillRect(0, ph - 2, pw, 2); g.fillRect(0, 0, 2, ph); g.fillRect(pw - 2, 0, 2, ph);
+      g.font = `bold ${Math.round(ph * 0.62)}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(text, pw / 2, ph / 2 + 1);
+    });
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    return put(parent, new THREE.PlaneGeometry(w, h), basic(0xffffff, { map: tex }), x, y, z);
+  }
+
+  // ---------- 공용 껍데기: 바닥 · 벽 · 천장 · 등 (x 축으로 -8 ~ 8) ----------
+  const HALL = { halfLen: 8, back: -1.2, front: 10, height: 3.3 };
+  let floorMat = null, wallMat = null;
+
+  function buildShell() {
+    const len = HALL.halfLen * 2, depth = HALL.front - HALL.back, midZ = (HALL.front + HALL.back) / 2;
+    const floorTex = pixelTexture(16, 16, (g) => {
+      g.fillStyle = "#8a9a9a"; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = "#6c7a7a"; g.fillRect(0, 0, 8, 8); g.fillRect(8, 8, 8, 8);
+      g.fillStyle = "#9aabab"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
+    });
+    floorTex.repeat.set(len, depth);
+    floorMat = lambert(0x5a6666, { map: floorTex });
+    const floor = put(scene, new THREE.PlaneGeometry(len, depth), floorMat, 0, 0, midZ);
+    floor.rotation.x = -Math.PI / 2;
+
+    const wallTex = pixelTexture(16, 32, (g) => {
+      const r = rand(7);
+      g.fillStyle = "#c8ccc6"; g.fillRect(0, 0, 16, 32);
+      for (let i = 0; i < 60; i++) { g.fillStyle = r() > 0.5 ? "#d4d8d2" : "#b8bcb6"; g.fillRect((r() * 16) | 0, (r() * 32) | 0, 1, 1); }
+      g.fillStyle = "#7a827e"; g.fillRect(0, 22, 16, 10);
+      g.fillStyle = "#5c6460"; g.fillRect(0, 21, 16, 1);
+    });
+    wallMat = lambert(0x5c6660, { map: wallTex });
+    const backTex = wallTex.clone(); backTex.needsUpdate = true; backTex.repeat.set(len / 2, 1);
+    put(scene, new THREE.PlaneGeometry(len, HALL.height), lambert(0xffffff, { map: backTex, color: 0x5c6660 }), 0, HALL.height / 2, HALL.back).userData.back = true;
+    [-1, 1].forEach((side) => {
+      const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(depth / 2, 1);
+      const wall = put(scene, new THREE.PlaneGeometry(depth, HALL.height), lambert(0x5c6660, { map: t }), side * HALL.halfLen, HALL.height / 2, midZ);
+      wall.rotation.y = -side * Math.PI / 2;
+    });
+    const ceil = put(scene, new THREE.PlaneGeometry(len, depth), lambert(0x30363a), 0, HALL.height, midZ);
+    ceil.rotation.x = Math.PI / 2;
+
+    [-5.5, -1.8, 1.8, 5.5].forEach((x) => {
+      const mat = basic(0xfff3c4);
+      put(scene, box(0.9, 0.06, 0.35), mat, x, HALL.height - 0.04, 0.6);
+      const light = new THREE.PointLight(0xffe6b0, LAMP, 10, 1.2);
+      light.position.set(x, 2.6, 0.8);
+      scene.add(light);
+      lamps.push({ mat, light });
+    });
+    scene.add(new THREE.AmbientLight(0x8fa3aa, 0.6));
+  }
+
+  // 문 하나 (경첩으로 열린다). 문 그룹을 돌려준다: { x, hinge }
+  function door(parent, x, color, label) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, HALL.back + 0.02);
+    put(g, box(1.25, 2.25, 0.1), lambert(0x232a28), 0, 1.12, 0);
+    put(g, box(1.0, 2.05, 0.08), basic(0x050505), 0, 1.05, 0.02);              // 문 안쪽 (열리면 보인다)
+    const hinge = new THREE.Group(); hinge.position.set(-0.5, 0, 0.07);
+    const leaf = put(hinge, box(1.0, 2.05, 0.06), lambert(color || 0x6b4a36), 0.5, 1.05, 0);
+    put(leaf, box(0.6, 0.5, 0.02), lambert(0x5a3d2c), 0, 0.45, 0.035);
+    put(leaf, box(0.6, 0.5, 0.02), lambert(0x5a3d2c), 0, -0.45, 0.035);
+    put(leaf, box(0.06, 0.06, 0.06), lambert(0xc9b26a), 0.38, -0.05, 0.06);
+    g.add(hinge);
+    if (label) sign(g, label, 0, 2.62, 0.07, 1.1, 0.44);
+    parent.add(g);
+    return { x, hinge };
+  }
+
+  // ---------- 구역(카메라)마다 꾸미기 ----------
+  const BUILD = {
+    // B1 택배 보관실: 택배가 쌓인 선반 3개 + 철문
+    B1(room) {
+      const g = room.group, cb = cardboardMat(), r = rand(5);
+      [-5.6, -2.3, 1.0].forEach((sx) => {
+        const shelf = new THREE.Group(); shelf.position.set(sx, 0, -0.75); g.add(shelf);
+        const steel = lambert(0x4a5258);
+        [-1.2, 1.2].forEach((px) => put(shelf, box(0.08, 2.5, 0.08), steel, px, 1.25, 0.32));
+        [-1.2, 1.2].forEach((px) => put(shelf, box(0.08, 2.5, 0.08), steel, px, 1.25, -0.32));
+        [0.1, 0.9, 1.7, 2.45].forEach((y) => put(shelf, box(2.5, 0.05, 0.75), steel, 0, y, 0));
+        [0.12, 0.92, 1.72].forEach((y) => {
+          let x = -1.05;
+          while (x < 1.0) {
+            const w = 0.3 + r() * 0.35, h = 0.25 + r() * 0.45;
+            if (x + w > 1.15) break;
+            const b = put(shelf, box(w, h, 0.5), cb, x + w / 2, y + h / 2 + 0.03, (r() - 0.5) * 0.1);
+            b.rotation.y = (r() - 0.5) * 0.2;
+            x += w + 0.06;
+          }
         });
-      };
+      });
+      room.doors.push(door(g, 5.6, 0x5a646a, "B1 택배실"));
+      sign(g, "택배 보관실", -2.3, 2.9, HALL.back + 0.05, 2.4, 0.5, "#2b3a4a", "#e8efe8");
     },
-
-    // 2층: 202호 앞, 게코도마뱀의 문워크 (앞을 보고 뒤로 미끄러진다)
-    gecko_moonwalk(root) {
-      const g = target(gecko());
-      root.add(g);
-      return (t) => {
-        const span = 3.2, cycle = (t * 0.4) % 2;
-        const k = cycle < 1 ? cycle : 2 - cycle;   // 0→1→0 왕복
-        const dirLeft = cycle < 1;                 // 보는 방향의 반대로 이동
-        g.rotation.y = dirLeft ? Math.PI / 2 : -Math.PI / 2;
-        g.position.set(span / 2 - k * span, 0, 0.6);
-        g.scale.setScalar(1.35);
-        const s = Math.sin(t * 5);
-        g.userData.legs[0].rotation.x = s * 0.55;
-        g.userData.legs[1].rotation.x = -s * 0.55;
-        g.userData.arms[0].rotation.x = -s * 0.4;
-        g.userData.arms[1].rotation.x = s * 0.4;
-        g.userData.body.rotation.x = -0.12;        // 살짝 앞으로 기운 자세
-        g.userData.body.position.y = Math.abs(s) * 0.03;
-        breathe(g, t, 0.02);
-      };
+    // 1F 로비: 유리 정문 + 우편함 + 작은 휴게 공간(소파 · 탁자 · 화분)
+    "1F"(room) {
+      const g = room.group;
+      const frame = lambert(0x1c2422);
+      put(g, box(3.0, 2.5, 0.1), frame, -5.2, 1.25, HALL.back + 0.02);
+      [-5.9, -4.5].forEach((x) => put(g, box(1.3, 2.3, 0.04), basic(0x0b1c2e, { transparent: true, opacity: 0.85 }), x, 1.2, HALL.back + 0.08));
+      put(g, box(0.06, 2.3, 0.08), frame, -5.2, 1.2, HALL.back + 0.1);
+      sign(g, "정문", -5.2, 2.85, HALL.back + 0.08, 1.2, 0.45, "#2a4a3a", "#e8efe8");
+      const boxes = new THREE.Group(); boxes.position.set(-1.2, 0, HALL.back + 0.12); g.add(boxes);   // 우편함
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) put(boxes, box(0.42, 0.3, 0.2), lambert(j % 2 ? 0x4a4f48 : 0x575c55), -0.66 + i * 0.44, 1.0 + j * 0.32, 0);
+      const sofa = new THREE.Group(); sofa.position.set(3.4, 0, 0.1); g.add(sofa);
+      const red = lambert(0x7a2f2a), dred = lambert(0x5a221e);
+      put(sofa, box(2.6, 0.45, 0.9), red, 0, 0.32, 0);
+      put(sofa, box(2.6, 0.75, 0.25), dred, 0, 0.75, -0.4);
+      [-1.35, 1.35].forEach((x) => put(sofa, box(0.25, 0.65, 0.9), dred, x, 0.45, 0));
+      put(g, box(1.2, 0.35, 0.6), lambert(0x6b4a36), 3.4, 0.18, 1.5);         // 탁자
+      put(g, cyl(0.25, 0.2, 0.5, 6), lambert(0x8a5a3a), 6.6, 0.25, -0.5);       // 화분
+      put(g, ball(0.5), lambert(0x3f7a3a), 6.6, 0.95, -0.5, 1, 1.3, 1);
+      sign(g, "LOBBY", 3.4, 2.5, HALL.back + 0.05, 2.0, 0.5, "#3a3020", "#f2d58a");
+      room.sofa = sofa;
     },
-
-    // 3층: 302호 앞, 완벽한 네모가 된 고양이
-    square_cat(root) {
-      const c = target(cubeCat());
-      c.position.set(0.9, 0, 0.5);
-      c.scale.setScalar(1.25);
-      c.rotation.y = -0.35;
-      root.add(c);
-      return (t) => {
-        breathe(c, t, 0.025);
-        c.userData.tail.rotation.z = Math.sin(t * 1.6) * 0.5;
-        const blink = (t % 3.4) > 3.25 ? 0.1 : 1;
-        c.userData.lids.forEach((e) => { e.scale.y = blink; });
-      };
+    "2F"(room) { residential(room, 2); },
+    "3F"(room) { residential(room, 3); },
+    // 4F: 왼쪽은 헬스장(런닝머신 · 벤치 · 아령), 오른쪽은 사우나 문
+    "4F"(room) {
+      const g = room.group;
+      const mat = put(g, box(8, 0.02, 4.5), lambert(0x22262a), -4, 0.01, 1.0);   // 고무 바닥
+      mat.userData.deco = true;
+      sign(g, "헬스장", -4.2, 2.7, HALL.back + 0.05, 2.0, 0.5, "#20303a", "#9fe3ff");
+      const tm = new THREE.Group(); tm.position.set(-5.4, 0, 0.3); g.add(tm);     // 런닝머신
+      const beltTex = pixelTexture(8, 16, (c) => { c.fillStyle = "#1a1a1a"; c.fillRect(0, 0, 8, 16); c.fillStyle = "#3a3a3a"; [0, 4, 8, 12].forEach((y) => c.fillRect(0, y, 8, 1)); });
+      beltTex.repeat.set(1, 3);
+      put(tm, box(0.9, 0.18, 2.0), lambert(0x3a3f48), 0, 0.12, 0);
+      put(tm, box(0.7, 0.04, 1.8), lambert(0xffffff, { map: beltTex }), 0, 0.23, 0);
+      [-0.42, 0.42].forEach((x) => { const p = put(tm, box(0.06, 1.2, 0.06), lambert(0x6a707a), x, 0.8, -0.85); p.rotation.x = 0.15; });
+      put(tm, box(0.9, 0.06, 0.12), lambert(0x6a707a), 0, 1.35, -0.95);
+      const panel = put(tm, box(0.6, 0.3, 0.06), basic(0x0a140e), 0, 1.45, -0.98);
+      room.treadmill = { group: tm, belt: beltTex, panel, run: false };
+      put(g, box(1.6, 0.4, 0.45), lambert(0x2a2d33), -2.4, 0.4, 0.6);           // 벤치
+      [-2.4].forEach((x) => { put(g, box(1.4, 0.05, 0.05), lambert(0x9aa0a6), x, 1.1, -0.6); put(g, box(0.1, 0.4, 0.4), lambert(0x14161b), x - 0.7, 1.1, -0.6); put(g, box(0.1, 0.4, 0.4), lambert(0x14161b), x + 0.7, 1.1, -0.6); });
+      room.doors.push(door(g, 3.6, 0x8a6a4a, "사우나"));
+      for (let i = 0; i < 3; i++) put(g, box(0.5, 0.12, 0.4), lambert(0xe8e4d8), 6.2, 0.9 + i * 0.14, -0.8);   // 수건 선반
+      put(g, box(0.7, 1.4, 0.5), lambert(0x6b4a36), 6.2, 0.7, -0.85);
     },
+    // 5F 관리사무소: 사무소 문 + 게시판 + 정수기 + 의자
+    "5F"(room) {
+      const g = room.group;
+      room.doors.push(door(g, 0.5, 0x3a4a5a, "관리사무소"));
+      const board = put(g, box(2.2, 1.3, 0.06), lambert(0x8a6a46), -4.4, 1.6, HALL.back + 0.04);
+      [[-0.6, 0.25, 0xf6e7a1], [0.1, 0.3, 0xefe6c8], [0.65, 0.1, 0xf3c4c4], [-0.3, -0.3, 0xcfe0ea], [0.45, -0.32, 0xefe6c8]].forEach(([x, y, c]) => put(board, box(0.45, 0.4, 0.02), lambert(c), x, y, 0.04));
+      put(g, box(0.5, 1.1, 0.5), lambert(0xd8dde0), 4.6, 0.55, -0.7);           // 정수기
+      put(g, cyl(0.2, 0.2, 0.45, 8), basic(0x7ab8e0, { transparent: true, opacity: 0.7 }), 4.6, 1.35, -0.7);
+      put(g, box(0.6, 0.08, 0.6), lambert(0x2a2d33), 6.4, 0.5, -0.3);            // 의자
+      put(g, box(0.6, 0.6, 0.08), lambert(0x2a2d33), 6.4, 0.85, -0.6);
+    },
+  };
 
-    // 4층: 처음엔 꿀단지만 있다. 다가가 보면 곰이 카메라로 덮쳐 온다 (점프 스케어) → 그 뒤 꿀을 퍼먹는다
-    honey_bear(root) {
-      const X = 2.4;
-      const b = target(bear());
-      b.position.set(X, 0, 0.4);
-      b.rotation.y = -0.2;
-      root.add(b);
-      const pot = b.children.find((c) => c.userData.tag === "honey");
-      const bodyParts = b.children.filter((c) => c !== pot);
-      bodyParts.forEach((c) => { c.visible = false; });         // 처음엔 꿀단지만 보인다
-      if (pot) target(pot);
-      const dwell = { t: 0 };
-      let popAt = null, force = false;
-      foundHook = () => { force = true; };
-      return (t, dt) => {
-        if (popAt === null && (force || watching(X, 2.6, dwell, 0.7, dt))) { popAt = t; bodyParts.forEach((c) => { c.visible = true; }); scare(); }
-        if (popAt !== null) {
-          const k = t - popAt;
-          if (k < 0.9) {                                         // 덮쳐 왔다가
-            const out = k < 0.15 ? ease(k / 0.15) : 1 - ease((k - 0.5) / 0.4);
-            b.position.set(X - 0.6 * out, 0.2 * out, 0.4 + 6.2 * out);
-            b.scale.setScalar(1 + 0.8 * out);
-            b.rotation.y = -0.2 + Math.sin(k * 40) * 0.05 * out;
-            b.userData.arm.rotation.x = -2.2;
-            b.userData.head.rotation.x = -0.3;
+  // 2층 · 3층 주거 복도: 문 5개 (01~05호)
+  function residential(room, floorNo) {
+    [-6, -3, 0, 3, 6].forEach((x, i) => room.doors.push(door(room.group, x, 0x6b4a36, String(floorNo * 100 + i + 1))));
+  }
+
+  // ---------- 사건 배우 ----------
+  // 사건 id → (root, room) => { update(t, dt, a), targets: [...], scare: 다가가면 튀어나오는지, cleanup }
+  const ease = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
+  const ACTORS = {
+    // B1 의문의 그림자: 선반 사이에 서서 깜빡인다. 보고 있으면 갑자기 덮쳐 온다
+    E01(root) {
+      const s = shadowMan(); s.position.set(2.9, 0, -0.2); root.add(s);
+      let popAt = null;
+      return {
+        targets: [s], scare: true,
+        update(t, dt, a) {
+          if (popAt === null && a.trigger) popAt = t;
+          if (popAt !== null && t - popAt < 1.0) {
+            const k = t - popAt, out = k < 0.15 ? ease(k / 0.15) : 1 - ease((k - 0.5) / 0.5);
+            s.position.set(2.9 - 1.5 * out, 0, -0.2 + 7 * out); s.scale.setScalar(1 + 0.9 * out); s.visible = true;
             return;
           }
-          b.position.set(X, 0, 0.4); b.scale.setScalar(1); b.rotation.y = -0.2;
-        }
-        const k = (Math.sin(t * 2.2) + 1) / 2;     // 0 = 단지, 1 = 입
-        b.userData.arm.rotation.x = -0.5 - k * 1.9;
-        b.userData.arm.rotation.z = -0.25 - k * 0.3;
-        b.userData.head.rotation.x = 0.25 - k * 0.3;
-        breathe(b, t, 0.02);
+          s.position.set(2.9 + Math.sin(t * 0.7) * 0.1, 0, -0.2); s.scale.setScalar(1);
+          s.visible = Math.sin(t * 23) > -0.85 || Math.sin(t * 1.7) < 0.6;            // 가끔 깜빡 사라진다
+          s.userData.eyesM.forEach((e) => { e.visible = Math.sin(t * 3) > -0.6; });
+        },
       };
     },
-
-    // 5층: 형광 초록 고슴도치가 복도를 가로지른다. 카메라 앞을 지날 때 번쩍이며 화면으로 달려든다 (점프 스케어)
-    neon_hedgehog(root) {
-      const h = target(hedgehog());
-      h.rotation.y = Math.PI / 2;                  // 오른쪽을 보고 걷는다
-      root.add(h);
-      let x = -11, dashAt = null, force = false;
-      foundHook = () => { force = true; };
-      return (t, dt) => {
-        const pulse = 0.55 + 0.45 * Math.sin(t * 7) * Math.sin(t * 2.3);
-        if (dashAt === null) {
-          x += dt * 1.1; if (x > 11) x = -11;
-          h.position.set(x, Math.abs(Math.sin(t * 6)) * 0.03, 0.6 + Math.sin(t * 0.7) * 0.3);
-          h.scale.setScalar(1.5);
-          if (force || (t > 2 && Math.abs(x - pan.x) < 1.2 && Math.abs(pan.x - pan.target) < 0.3)) { dashAt = t; scare(); }
-        } else {
-          const k = t - dashAt;
-          const out = k < 0.18 ? ease(k / 0.18) : k < 0.55 ? 1 : 1 - ease((k - 0.55) / 0.5);
-          h.rotation.y = Math.PI / 2 * (1 - out);  // 카메라 쪽으로 돈다
-          h.position.set(x, 0.3 * out, 0.6 + 6.5 * out);
-          h.scale.setScalar(1.5 + 1.8 * out);
-          if (k > 1.05) { h.rotation.y = Math.PI / 2; dashAt = Infinity; }   // 한 번만
-        }
-        const flash = dashAt !== null && dashAt !== Infinity ? 3 : 0;
-        h.userData.neon.color.setRGB(0.22 + 0.5 * pulse, 1, 0.08 + 0.5 * pulse);
-        h.userData.glow.intensity = 0.9 + pulse * 1.6 + flash;
-        breathe(h, t, 0.04);
-      };
+    // 1F 소파에서 조는 카피바라
+    E05(root) {
+      const c = capybara(); c.position.set(3.0, 0.55, 0.15); c.rotation.y = -0.25; c.scale.setScalar(1.15); root.add(c);
+      return { targets: [c], update(t) { breathe(c, t * 0.5, 0.05); c.userData.head.rotation.z = -0.15 + Math.sin(t * 0.8) * 0.06; } };
     },
-
-    // 6층: 뒷벽의 아주 작은 문으로 들어가는 코알라
-    koala_small_door(root) {
-      const doorX = 4.6, wallZ = HALL.back + 0.03;
-      const frame = target(new THREE.Group()); frame.position.set(doorX, 0, wallZ); root.add(frame);
-      put(frame, box(0.5, 0.62, 0.06), lambert(0x232a28), 0, 0.31, 0);
-      const inside = put(frame, box(0.4, 0.52, 0.07), basic(0x000000), 0, 0.27, 0.005);
-      const hinge = new THREE.Group(); hinge.position.set(-0.2, 0, 0.05); frame.add(hinge);
-      put(hinge, box(0.4, 0.52, 0.04), lambert(0x8a2f2f), 0.2, 0.27, 0);
-      put(hinge, box(0.04, 0.04, 0.04), lambert(0xc9b26a), 0.34, 0.27, 0.03);
-      const k = target(koala());
-      root.add(k);
-      return (t) => {
-        const c = t % 9;                           // 9초 주기: 걸어온다 → 문이 열린다 → 줄어들며 들어간다
-        const walk = Math.min(1, c / 4.5);
-        const enter = Math.max(0, Math.min(1, (c - 5) / 2));
-        k.position.set(10 + (doorX - 10) * walk, 0, 0.4 + (wallZ + 0.1 - 0.4) * enter);
-        k.rotation.y = enter > 0 ? Math.PI : -Math.PI / 2;   // 걸을 땐 왼쪽, 들어갈 땐 벽 쪽
-        k.scale.setScalar(1.25 * (1 - enter * 0.75));
-        k.visible = c < 7.2;
-        const s = Math.sin(t * 6) * (walk < 1 || enter > 0 ? 1 : 0);
-        k.userData.legs[0].rotation.x = s * 0.5;
-        k.userData.legs[1].rotation.x = -s * 0.5;
-        k.userData.body.rotation.z = s * 0.05;
-        const open = Math.max(0, Math.min(1, (c - 4.2) / 0.8)) - Math.max(0, Math.min(1, (c - 7.4) / 0.6));
-        hinge.rotation.y = -open * 1.7;
-        inside.material.color.setRGB(open * 1.0, open * 0.75, open * 0.35);   // 문 안쪽의 따뜻한 빛
-        breathe(k, t, 0.03);
-      };
-    },
-
-    // 7층: 텅 빈 복도. 702호 문 앞에 머물면 불이 꺼지고 문이 쾅 열린다 (점프 스케어). 그 뒤로도 문이 혼자 움직인다
-    empty_hall() {
-      const door = doors[1];
-      target(door.hinge);
-      const dwell = { t: 0 };
-      let slamAt = null, force = false;
-      foundHook = () => { force = true; };
-      return (t, dt) => {
-        if (slamAt === null && (force || watching(door.x, 3, dwell, 0.8, dt))) { slamAt = t; scare(); }
-        let lampK = (Math.sin(t * 31) > 0.72 && Math.sin(t * 1.3) > 0.2) ? 0.25 : 1;
-        let open;
-        if (slamAt !== null && t - slamAt < 2.2) {
-          const k = t - slamAt;
-          open = k < 0.08 ? k / 0.08 * 2.8 : 2.8 - Math.min(2.3, (k - 0.08) * 1.1);   // 쾅 열렸다가 천천히 닫힌다
-          if (k < 0.7) lampK = 0;                                                       // 정전
-          lamps.forEach((l) => { l.light.intensity = LAMP * (k < 0.7 ? 0.05 : 1); });
-        } else {
-          const c = t % 11;
-          open = (Math.max(0, Math.min(1, (c - 6) / 1.5)) - Math.max(0, Math.min(1, (c - 9) / 0.4))) * 0.5;
-          lamps.forEach((l, i) => { if (i !== 2) l.light.intensity = LAMP; });
-        }
-        lamps[2].light.intensity = LAMP * lampK;
-        lamps[2].mat.color.setRGB(1 * lampK, 0.95 * lampK, 0.77 * lampK);
-        door.hinge.rotation.y = -open;
-      };
-    },
-
-    // 8층(택배 보관실): 낯선 사슴이 상자를 끝없이 쌓는다
-    deer_boxes(root) {
-      const cardboard = pixelTexture(16, 16, (g) => {
-        g.fillStyle = "#b98a55"; g.fillRect(0, 0, 16, 16);
-        g.fillStyle = "#9c7040"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
-        g.fillStyle = "#e3cfa0"; g.fillRect(6, 0, 4, 16);                     // 테이프
-      });
-      const boxMat = lambert(0xffffff, { map: cardboard });
-      const pile = [];
-      for (let i = 0; i < 12; i++) {                                          // 3줄 x 4단
-        const col = i % 3, row = (i / 3) | 0;
-        const b = target(put(root, box(0.62, 0.5, 0.62), boxMat, -5.2 + col * 0.68 + (row % 2) * 0.06, 0.25 + row * 0.5, -0.7));
-        b.rotation.y = ((i * 37) % 7 - 3) * 0.03;
-        pile.push(b);
+    // 2F 햄스터 10마리
+    E06(root) {
+      const tints = [0xd9a066, 0xe6c79a, 0xc68642], r = rand(11), list = [];
+      for (let i = 0; i < 10; i++) {
+        const h = hamster(tints[i % 3]); h.position.set(-7 + r() * 14, 0, -0.6 + r() * 2.4); h.scale.setScalar(1.5); root.add(h);
+        list.push({ h, vx: (r() > 0.5 ? 1 : -1) * (0.6 + r() * 0.9), vz: (r() - 0.5) * 0.8, phase: r() * 6 });
       }
-      const d = target(deer());
-      d.rotation.y = -Math.PI / 2;                 // 상자 더미(왼쪽)를 보고
-      root.add(d);
-      const carried = put(d, box(0.5, 0.4, 0.5), boxMat, 0, 1.75, 1.05);      // 입에 문 상자
-      return (t) => {
-        const c = t % 16, placed = Math.min(12, Math.floor(c / 1.1));          // 1.1초마다 하나씩, 12개 뒤 처음부터
-        pile.forEach((b, i) => {
-          b.visible = i < placed;
-          if (i === placed - 1) b.scale.setScalar(Math.min(1, 0.4 + ((c / 1.1) % 1) * 2));
-          else b.scale.setScalar(1);
-        });
-        const k = (c / 1.1) % 1;                   // 한 상자를 나르는 동안 0→1
-        d.position.set(-1.4 - Math.sin(k * Math.PI) * 1.1, 0, 0.3);
-        carried.visible = k < 0.5 && placed < 12;
-        const s = Math.sin(t * 9);
-        d.userData.legs[0].rotation.x = s * 0.4; d.userData.legs[3].rotation.x = s * 0.4;
-        d.userData.legs[1].rotation.x = -s * 0.4; d.userData.legs[2].rotation.x = -s * 0.4;
-        d.userData.head.rotation.x = Math.sin(t * 2.2) * 0.12;
-        breathe(d, t, 0.015);
+      return {
+        targets: list.map((o) => o.h),
+        update(t, dt) {
+          list.forEach((o) => {
+            const p = o.h.position;
+            p.x += o.vx * dt; p.z += o.vz * dt;
+            if (p.x < -7.5 || p.x > 7.5) { o.vx = -o.vx; p.x = Math.max(-7.5, Math.min(7.5, p.x)); }
+            if (p.z < -0.8 || p.z > 2) { o.vz = -o.vz; p.z = Math.max(-0.8, Math.min(2, p.z)); }
+            o.h.rotation.y = Math.atan2(o.vx, o.vz);
+            o.h.position.y = Math.abs(Math.sin(t * 9 + o.phase)) * 0.05;
+            breathe(o.h, t + o.phase, 0.05);
+          });
+        },
+      };
+    },
+    // 2F 뒤로 걷는 게코도마뱀
+    E07(root) {
+      const g = gecko(); root.add(g);
+      return {
+        targets: [g],
+        update(t) {
+          const span = 5, cycle = (t * 0.3) % 2, k = cycle < 1 ? cycle : 2 - cycle, dirLeft = cycle < 1;
+          g.rotation.y = dirLeft ? Math.PI / 2 : -Math.PI / 2;
+          g.position.set(-1.5 + span / 2 - k * span, 0, 0.6);
+          g.scale.setScalar(1.35);
+          const s = Math.sin(t * 5);
+          g.userData.legs[0].rotation.x = s * 0.55; g.userData.legs[1].rotation.x = -s * 0.55;
+          g.userData.arms[0].rotation.x = -s * 0.4; g.userData.arms[1].rotation.x = s * 0.4;
+          g.userData.body.rotation.x = -0.12;
+          breathe(g, t, 0.02);
+        },
+      };
+    },
+    // 2F 204호 앞 네모난 고양이 (유리 어항 속)
+    E08(root) {
+      const c = cubeCat(); c.position.set(3.4, 0, 0.5); c.scale.setScalar(1.25); c.rotation.y = -0.35; root.add(c);
+      return {
+        targets: [c],
+        update(t) {
+          breathe(c, t, 0.025);
+          c.userData.tail.rotation.z = Math.sin(t * 1.6) * 0.5;
+          const blink = (t % 3.4) > 3.25 ? 0.1 : 1;
+          c.userData.lids.forEach((e) => { e.scale.y = blink; });
+        },
+      };
+    },
+    // 3F 304호 앞을 서성이는 코알라
+    E09(root) {
+      const k = koala(); root.add(k);
+      return {
+        targets: [k],
+        update(t) {
+          const x = 3 + Math.sin(t * 0.5) * 1.4;
+          k.position.set(x, 0, 0.5); k.scale.setScalar(1.3);
+          k.rotation.y = Math.cos(t * 0.5) > 0 ? Math.PI / 2 : -Math.PI / 2;
+          if (Math.abs(Math.cos(t * 0.5)) < 0.15) k.rotation.y = 0;                 // 멈춰서 카메라를 본다
+          const s = Math.sin(t * 6);
+          k.userData.legs[0].rotation.x = s * 0.5; k.userData.legs[1].rotation.x = -s * 0.5;
+          breathe(k, t, 0.03);
+        },
+      };
+    },
+    // 3F 상자를 안고 빈집 305호로 들어가는 곰
+    E10(root) {
+      const b = standBear(); root.add(b);
+      const crate = put(b, box(0.8, 0.6, 0.6), cardboardMat(), 0, 1.4, 0.65);
+      const d = rooms["3F"].doors[4];
+      return {
+        targets: [b],
+        update(t) {
+          const c = t % 10, walk = Math.min(1, c / 5), enter = Math.max(0, Math.min(1, (c - 5.5) / 1.5));
+          b.position.set(-2 + (d.x + 2) * walk, 0, 0.9 - 1.9 * enter);
+          b.rotation.y = enter > 0 ? Math.PI : Math.PI / 2;
+          b.visible = c < 7.2;
+          b.scale.setScalar(1.0);
+          const s = Math.sin(t * 6) * (walk < 1 || enter > 0 ? 1 : 0);
+          b.userData.legs[0].rotation.x = s * 0.5; b.userData.legs[1].rotation.x = -s * 0.5;
+          d.hinge.rotation.y = -1.3;                                                 // 문은 열려 있다
+          crate.visible = true;
+        },
+        cleanup() { d.hinge.rotation.y = 0; },
+      };
+    },
+    // 4F 빛나는 고슴도치가 사우나 쪽으로 걸어간다
+    E12(root) {
+      const h = hedgehog(); h.rotation.y = Math.PI / 2; root.add(h);
+      return {
+        targets: [h],
+        update(t, dt) {
+          const x = -7 + ((t * 1.0) % 10.6);
+          h.position.set(x, Math.abs(Math.sin(t * 6)) * 0.03, 0.9);
+          h.scale.setScalar(1.5);
+          const pulse = 0.55 + 0.45 * Math.sin(t * 7) * Math.sin(t * 2.3);
+          h.userData.neon.color.setRGB(0.22 + 0.5 * pulse, 1, 0.08 + 0.5 * pulse);
+          h.userData.glow.intensity = 0.9 + pulse * 1.6;
+          breathe(h, t, 0.04);
+        },
+      };
+    },
+    // 4F 혼자 돌아가는 런닝머신 + 바닥의 수건
+    E13(root) {
+      const tm = rooms["4F"].treadmill;
+      const towel = put(root, box(0.6, 0.03, 0.4), lambert(0xe8e4d8), -4.2, 0.03, 1.4);
+      towel.rotation.y = 0.5;
+      return {
+        targets: [tm.group, towel],
+        update(t) {
+          tm.belt.offset.y = -(t * 2.2) % 1;
+          tm.group.rotation.z = Math.sin(t * 30) * 0.004;
+          tm.panel.material.color.setRGB(0.1, 0.6 + 0.3 * Math.sin(t * 4), 0.3);
+        },
+        cleanup() { tm.belt.offset.y = 0; tm.group.rotation.z = 0; tm.panel.material.color.set(0x0a140e); },
+      };
+    },
+    // 5F 관리사무소 문을 두드리는 사슴. 보고 있으면 휙 돌아 카메라로 다가온다
+    E14(root) {
+      const d = deer(); d.position.set(0.8, 0, 0.5); d.rotation.y = Math.PI; d.scale.setScalar(1.2); root.add(d);
+      let popAt = null;
+      return {
+        targets: [d], scare: true,
+        update(t, dt, a) {
+          if (popAt === null && a.trigger) popAt = t;
+          if (popAt !== null && t - popAt < 1.1) {
+            const k = t - popAt, out = k < 0.12 ? ease(k / 0.12) : 1 - ease((k - 0.6) / 0.5);
+            d.rotation.y = Math.PI * (1 - Math.min(1, k / 0.12));
+            d.position.set(0.8, 0, 0.5 + 6.5 * out); d.scale.setScalar(1.2 + 0.8 * out);
+            return;
+          }
+          d.position.set(0.8, 0, 0.5); d.scale.setScalar(1.2); d.rotation.y = Math.PI;
+          const knock = Math.max(0, Math.sin(t * 7)) * (Math.sin(t * 0.9) > 0 ? 1 : 0);
+          d.userData.head.rotation.x = knock * 0.35;
+          d.userData.legs[0].rotation.x = -knock * 0.6;
+        },
       };
     },
   };
 
-  // ---------- 준비 / 장면 전환 / 루프 ----------
-  function clear(group) {
-    while (group.children.length) {
-      const c = group.children.pop();
-      c.traverse((o) => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
-      });
-    }
+  // ---------- 준비 / 구역 전환 / 루프 ----------
+  function dispose(group) {
+    group.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    });
   }
 
   function init(container) {
@@ -637,18 +667,25 @@ const CctvView = (() => {
       host = container;
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x04070a);
-      scene.fog = new THREE.Fog(0x04070a, 14, 30);
-      camera = new THREE.PerspectiveCamera(CAM.fov, W / H, 0.1, 60);
-      camera.rotation.set(-Math.atan2(CAM.y - CAM.lookY, CAM.z - HALL.back), 0, 0);   // 살짝 내려다본다
-      buildHall();
-      actors = new THREE.Group();
-      scene.add(actors);
+      scene.fog = new THREE.Fog(0x04070a, 20, 40);
+      camera = new THREE.PerspectiveCamera(CAM.fov, W / H, 0.1, 80);
+      buildShell();
+      CAMS.forEach((c) => {
+        const group = new THREE.Group(), actorsG = new THREE.Group();
+        group.add(actorsG);
+        scene.add(group);
+        rooms[c.id] = { group, actors: actorsG, doors: [] };
+        BUILD[c.id](rooms[c.id]);
+        group.visible = false;
+      });
       renderer.domElement.className = "cctv-canvas";
       container.appendChild(renderer.domElement);
       ok = true;
+      show(current);
       fit();
       if (typeof ResizeObserver === "function") new ResizeObserver(() => fit()).observe(container);
       window.addEventListener("resize", fit);
+      running = true; last = performance.now(); requestAnimationFrame(loop);
     } catch (e) {
       console.warn("CCTV 3D 연출을 쓸 수 없어요 (자막으로 진행):", e);
       ok = false;
@@ -656,29 +693,47 @@ const CctvView = (() => {
     return ok;
   }
 
-  function show(key, floorNo) {
+  // 구역마다 바닥 색을 조금 다르게
+  const FLOOR_TINT = { B1: 0x4a4e52, "1F": 0x6a6250, "2F": 0x5a6666, "3F": 0x5a6070, "4F": 0x50605a, "5F": 0x625a66 };
+
+  function show(cam) {
+    current = cam;
     if (!ok) return;
-    clear(actors);
-    doors.forEach((d) => { d.hinge.rotation.y = 0; });
-    lamps.forEach((l) => { l.light.intensity = LAMP; l.mat.color.set(0xfff3c4); });
-    setRoomNumbers(floorNo);
-    time = 0;
-    targets = []; foundHook = null;
-    update = SCENES[key] ? SCENES[key](actors) : null;
-    fit();
-    pan.x = pan.target = (START[key] || 0) * pan.max;
-    if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); }
+    Object.entries(rooms).forEach(([id, r]) => { r.group.visible = id === cam; });
+    floorMat.color.set(FLOOR_TINT[cam] || 0x5a6666);
+    Object.values(actors).forEach((a) => { if (a.cam === cam) a.dwell = 0; });
     render(0);
   }
 
-  function placeCamera(dt) {
-    pan.x += (pan.target - pan.x) * Math.min(1, dt * 6);          // 부드럽게 미끄러진다
-    camera.position.set(pan.x, CAM.y, CAM.z);
+  function addActor(id, cam) {
+    if (!ok || !ACTORS[id] || actors[id]) return;
+    const group = new THREE.Group();
+    rooms[cam].actors.add(group);
+    const spec = ACTORS[id](group, rooms[cam]);
+    actors[id] = Object.assign({ cam, group, dwell: 0, trigger: false, scared: false, t0: time }, spec);
+  }
+
+  function removeActor(id) {
+    const a = actors[id];
+    if (!a) return;
+    if (a.cleanup) a.cleanup();
+    a.group.parent.remove(a.group);
+    dispose(a.group);
+    delete actors[id];
   }
 
   function render(dt) {
-    placeCamera(dt || 1);
-    if (update) update(time, dt);
+    camera.position.set(0, CAM.y, camZ);
+    camera.lookAt(0, CAM.lookY, CAM.lookZ);
+    Object.entries(actors).forEach(([id, a]) => {
+      if (a.cam !== current) return;
+      if (a.scare && !a.scared) {                                   // 화면을 보고 있으면 잠시 뒤 튀어나온다
+        a.dwell += dt || 0;
+        if (a.dwell > 1.6) a.trigger = true;
+        if (a.trigger) { a.scared = true; if (onScare) onScare(); }
+      }
+      a.update(time - a.t0, dt || 0, a);
+    });
     renderer.render(scene, camera);
   }
 
@@ -687,15 +742,12 @@ const CctvView = (() => {
     requestAnimationFrame(loop);
     acc += Math.min(0.25, (now - last) / 1000);
     last = now;
-    if (acc < 1 / FPS) return;                                  // 일부러 낮은 프레임 (레트로 + 가벼움)
+    if (acc < 1 / FPS) return;
     const dt = acc; acc = 0; time += dt;
     render(dt);
   }
 
-  function stop() { running = false; }
-
-  // 화면(모니터) 크기가 바뀌면 렌더 크기와 카메라 비율을 맞춘다: 높이는 180 고정, 너비는 비율대로
-  // 보이는 폭이 바뀌므로 좌우로 갈 수 있는 끝(pan.max)도 다시 잰다
+  // 화면 크기가 바뀌면 렌더 크기 · 카메라 비율 · 거리를 맞춘다 (구역 전체가 화면에 들어오도록)
   function fit() {
     if (!ok || !host) return;
     const w = host.clientWidth, h = host.clientHeight;
@@ -704,45 +756,39 @@ const CctvView = (() => {
     renderer.setSize(RW, RH, false);
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    const halfW = (CAM.z - HALL.back) * Math.tan((CAM.fov / 2) * Math.PI / 180) * aspect;
-    pan.max = Math.max(0, HALL.halfLen - 0.2 - halfW);
-    pan.target = Math.max(-pan.max, Math.min(pan.max, pan.target));
-    renderer.render(scene, camera);
+    const tan = Math.tan((CAM.fov / 2) * Math.PI / 180);
+    camZ = CAM.lookZ + Math.max(8, Math.min(22, 7.3 / (tan * aspect)));   // 가운데(z≈0)에서 좌우 ±7.3 이 보이도록
+    render(0);
   }
 
-  // ---- 좌우 이동 ----
-  function panTo(x) {
-    const next = Math.max(-pan.max, Math.min(pan.max, x));
-    if (Math.abs(next - pan.target) < 0.01) return false;
-    pan.target = next;
-    return true;
-  }
-  const step = (dir) => panTo(pan.target + dir * PAN_STEP);    // +1 오른쪽, -1 왼쪽. 움직였으면 true
-  const drag = (dx) => panTo(pan.target + dx);                 // 화면을 끌 때 (복도 단위)
-
-  // 화면 좌표(-1~1)를 눌렀을 때 이상현상(targets)을 맞혔는지. 보이지 않는 것은 못 누른다
-  const raycaster = { r: null };
+  // 화면 좌표(-1~1)를 눌렀을 때 맞힌 사건 id. 보이지 않는 것은 못 누른다
+  let ray = null, onScare = null;
   function pick(x, y) {
-    if (!ok || !targets.length) return false;
+    if (!ok) return null;
+    const list = Object.entries(actors).filter(([, a]) => a.cam === current);
+    if (!list.length) return null;
     const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-    raycaster.r = raycaster.r || new THREE.Raycaster();
-    raycaster.r.setFromCamera({ x, y }, camera);
-    if (raycaster.r.intersectObjects(targets, true).some((h) => shown(h.object))) return true;
-    // 작은 동물도 누르기 쉽게: 물체 중심 근처를 눌러도 맞힌 것으로 본다
-    const v = new THREE.Vector3(), b = new THREE.Box3();
-    return targets.some((o) => {
-      if (!shown(o)) return false;
-      b.setFromObject(o); b.getCenter(v); v.project(camera);
-      return Math.abs(v.x - x) < 0.09 && Math.abs(v.y - y) < 0.14 && v.z < 1;
-    });
+    ray = ray || new THREE.Raycaster();
+    ray.setFromCamera({ x, y }, camera);
+    for (const [id, a] of list) if (ray.intersectObjects(a.targets, true).some((h) => shown(h.object))) return id;
+    const v = new THREE.Vector3(), b = new THREE.Box3();               // 작은 것도 누르기 쉽게: 중심 근처면 OK
+    for (const [id, a] of list) {
+      const hit = a.targets.some((o) => {
+        if (!shown(o)) return false;
+        b.setFromObject(o); b.getCenter(v); v.project(camera);
+        return Math.abs(v.x - x) < 0.08 && Math.abs(v.y - y) < 0.12 && v.z < 1;
+      });
+      if (hit) return id;
+    }
+    return null;
   }
 
   return {
-    init, show, stop, fit, pan: step, drag, pick,
-    found() { if (foundHook) foundHook(); },
+    init, show, fit, pick, addActor, removeActor,
+    found(id) { const a = actors[id]; if (a && a.scare && !a.scared) a.trigger = true; },   // 누르면 아직 안 튀어나온 것은 바로 튀어나온다
+    has: (id) => !!actors[id],
     set onScare(fn) { onScare = fn; },
     get ok() { return ok; },
-    get atLeft() { return pan.target <= -pan.max + 0.01; },
-    get atRight() { return pan.target >= pan.max - 0.01; },
+    get cam() { return current; },
   };
 })();
