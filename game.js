@@ -17,7 +17,11 @@ const CFG = {
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 20, WRONG: -10, MISS: -10,
   FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 30, BLUR_AT: 70,
-  COFFEE_CD: 20, COFFEE_BASE: 10, COFFEE_PER_HIT: 4, BREATHS: 5,
+  COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 3, BREATHS: 5,
+  NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
+  NAP_SOME: 50,                 // 선잠: 악령을 일부만 찾으면 피로도 -50 (모두 찾으면 0)
+  NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽(하나도 못 찾음): 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
+  NAP_GHOSTS: 2, NAP_SEC: 60, NAP_WRONG_SEC: 3,     // 60초 안에 악령 2마리, 엉뚱한 곳을 누르면 3초 줄어든다
 };
 
 // ---- 상태 -------------------------------------------------
@@ -34,6 +38,7 @@ const fresh = () => ({
   lenses: [],                   // { table, code, sentence, result, min }
   history: [],                  // { min, safety, fatigue }
   coffeeAt: -999,               // 마지막으로 커피를 마신 때
+  napped: false,                // 쪽잠은 근무당 한 번
   cam: "1F",
 });
 // 첫 사건(배열의 맨 끝, pop 으로 꺼낸다)이 피로도 사건이면 다른 것과 바꾼다
@@ -51,7 +56,7 @@ const el = {
   cctv: $("cctv-screen"), cctvTime: $("cctv-time"), cctvCam: $("cctv-cam"), caption: $("cctv-caption"),
   camTabs: $("cam-tabs"), camPrev: $("cam-prev"), camNext: $("cam-next"),
   clock: $("clock"), safetyFill: $("safety-fill"), fatigueFill: $("fatigue-fill"),
-  board: $("board-list"), boardCount: $("board-count"), phone: $("phone"), mug: $("mug"), mugCd: $("mug-cd"), toast: $("toast"),
+  board: $("board-list"), boardCount: $("board-count"), phone: $("phone"), mug: $("mug"), mugCd: $("mug-cd"), nap: $("nap"), napCd: $("nap-cd"), toast: $("toast"),
   btnMute: $("btn-mute"),
 };
 
@@ -472,6 +477,8 @@ function renderMug() {
   const left = Math.ceil(G.coffeeAt + CFG.COFFEE_CD - G.min);
   el.mug.classList.toggle("cooling", left > 0);
   el.mugCd.textContent = left > 0 ? `${left}분` : "커피";
+  el.nap.classList.toggle("cooling", G.napped || G.active.length > 0 || G.min > CFG.NAP_LAST);
+  el.napCd.textContent = G.napped ? "다 잤음" : "쪽잠";
 }
 
 function coffee() {
@@ -525,6 +532,219 @@ function coffee() {
   m.onClose = () => { if (!done) { cancelAnimationFrame(raf); if (n > 0) { done = true; const down = CFG.COFFEE_BASE + hits * CFG.COFFEE_PER_HIT; G.coffeeAt = G.min; changeFatigue(-down); renderMug(); } } };
   circle.focus();
 }
+
+// ---- 쪽잠 미니게임: 꿈속에 가득한 유령 가운데 목록에 나온 유령만 찾기 (근무당 한 번) ----
+// 그림은 DREAM.w × DREAM.h 칸이고 화면보다 커서 끌어서 본다. 자리와 생김새는 잘 때마다 새로 뽑는다.
+const DREAM = { w: 480, h: 320, pad: 2 };
+// 찾을 유령 후보. 저마다 그림에 딱 한 마리만 있다 (나머지 유령은 DECOYS 에서만 뽑으므로 겹치지 않는다)
+const GHOST_TARGETS = [
+  { name: "빨간 방울모자", hat: "night", hc: "#e5484d" }, { name: "노란 왕관", hat: "crown", hc: "#ffd84d" },
+  { name: "분홍 리본", hat: "bow", hc: "#ff8fc0" },       { name: "초록 헤드폰", hat: "phones", hc: "#4fd08a" },
+  { name: "파란 우산", hold: "umbrella", oc: "#4f9dff" }, { name: "빨간 풍선", hold: "balloon", oc: "#e5484d" },
+  { name: "초록 책", hold: "book", oc: "#4fd08a" },       { name: "노란 열쇠", hold: "key", oc: "#ffd84d" },
+  { name: "켜진 촛불", hold: "candle", oc: "#ffb347" },   { name: "초록 목도리", scarf: "#4fd08a" },
+  { name: "동그란 안경", eyes: "glasses" }, { name: "눈이 하나", eyes: "one" }, { name: "울고 있음", eyes: "cry" },
+];
+const DECOYS = {
+  hat: [["night", "#4f9dff"], ["night", "#4fd08a"], ["night", "#ffd84d"], ["party", "#ffd84d"], ["party", "#e5484d"], ["bow", "#4f9dff"], ["bow", "#e5484d"], ["phones", "#e5484d"], ["phones", "#4f9dff"]],
+  hold: [["umbrella", "#e5484d"], ["umbrella", "#ffd84d"], ["umbrella", "#4fd08a"], ["balloon", "#4f9dff"], ["balloon", "#4fd08a"], ["balloon", "#ffd84d"], ["book", "#e5484d"], ["book", "#4f9dff"], ["mug", "#ffd84d"], ["mug", "#e5484d"], ["candle", "#6b6488"]],
+  scarf: ["#e5484d", "#4f9dff", "#ffd84d"],
+  eyes: ["dot", "dot", "dot", "sleep", "shades", "wide"],
+};
+const px = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+
+function ghostSvg(g) {
+  const K = "#1a1330", c = g.hc, o = g.oc;
+  const eyes = {
+    dot: px(4, 6, 2, 3, K) + px(10, 6, 2, 3, K),
+    wide: px(3, 6, 3, 3, K) + px(10, 6, 3, 3, K),
+    sleep: px(3, 8, 4, 1, K) + px(9, 8, 4, 1, K),
+    shades: px(2, 6, 5, 3, K) + px(9, 6, 5, 3, K) + px(7, 6, 2, 1, K),
+    glasses: px(2, 5, 5, 5, K) + px(9, 5, 5, 5, K) + px(3, 6, 3, 3, "#fff") + px(10, 6, 3, 3, "#fff") + px(4, 7, 1, 1, K) + px(11, 7, 1, 1, K) + px(7, 6, 2, 1, K),
+    one: px(5, 5, 6, 5, "#fff") + px(7, 6, 3, 3, K),
+    cry: px(4, 6, 2, 2, K) + px(10, 6, 2, 2, K) + px(4, 8, 2, 6, "#7fd4ff") + px(10, 8, 2, 6, "#7fd4ff"),
+  }[g.eyes || "dot"];
+  const hat = {
+    night: px(3, -1, 10, 3, "#fff") + px(4, -4, 8, 3, c) + px(6, -7, 6, 3, c) + px(10, -8, 4, 3, c) + px(13, -7, 3, 3, "#fff"),
+    party: px(4, -2, 8, 3, c) + px(5, -5, 6, 3, c) + px(7, -8, 2, 3, c) + px(5, -4, 2, 1, "#fff") + px(9, -2, 2, 1, "#fff"),
+    crown: px(3, -2, 10, 3, c) + px(3, -6, 2, 4, c) + px(7, -7, 2, 5, c) + px(11, -6, 2, 4, c) + px(7, -1, 2, 1, "#e5484d"),
+    bow: px(2, -4, 4, 6, c) + px(10, -4, 4, 6, c) + px(6, -2, 4, 3, c) + px(7, -2, 2, 3, "#fff"),
+    phones: px(2, -2, 12, 2, c) + px(0, 0, 2, 4, c) + px(14, 0, 2, 4, c) + px(-1, 4, 3, 6, c) + px(14, 4, 3, 6, c),
+  }[g.hat] || "";
+  const hold = {
+    umbrella: px(19, -4, 1, 18, "#d8d2f0") + px(13, -5, 13, 3, o) + px(15, -7, 9, 2, o) + px(18, -8, 3, 1, o) + px(13, -2, 2, 1, o) + px(24, -2, 2, 1, o),
+    balloon: px(20, 2, 1, 11, "#d8d2f0") + px(17, -7, 7, 9, o) + px(18, -8, 5, 11, o) + px(18, -6, 2, 2, "#fff"),
+    book: px(15, 7, 9, 8, o) + px(17, 9, 5, 2, "#fff") + px(15, 14, 9, 1, "#fff"),
+    key: px(16, 6, 5, 5, o) + px(18, 8, 1, 1, K) + px(18, 11, 1, 6, o) + px(19, 13, 2, 1, o) + px(19, 15, 2, 1, o),
+    candle: px(17, 8, 4, 7, "#f3ead0") + px(18, 4, 2, 4, o) + (o === "#ffb347" ? px(18, 6, 2, 2, "#fff") : ""),
+    mug: px(16, 8, 6, 6, o) + px(22, 9, 2, 4, o) + px(17, 8, 4, 1, "#5a3a2a"),
+  }[g.hold] || "";
+  return `<path d="M3 1H5V0H11V1H13V4H16V18H13V16H10V18H6V16H3V18H0V4H3Z" fill="${g.c}" stroke="${K}" stroke-width="2" paint-order="stroke"/>${eyes}`
+    + (g.scarf ? px(0, 11, 16, 3, g.scarf) + px(10, 13, 3, 4, g.scarf) : "") + hat + hold;
+}
+
+// 가구: [너비, 높이, 그림]. 왼쪽 위가 (0, 0)
+const DREAM_PROPS = [
+  [36, 46, () => px(0, 0, 36, 46, "#4a3360") + [3, 17, 31].map((y) => px(3, y, 30, 12, "#171029") + [3, 7, 12, 16, 21, 25, 29].map((x) => px(x, y + pick([1, 2, 4]), 3, 11, pick(["#7a3f5c", "#3f5a7a", "#6a5a3f", "#3f7a6a", "#54407a"]))).join("")).join("")],
+  [34, 32, () => px(0, 0, 34, 24, "#4b4a6b") + px(3, 3, 28, 17, "#141c30") + [5, 9, 13, 17].map((y) => px(3, y, 28, 1, "#22304e")).join("") + px(28, 21, 3, 2, "#c0475a") + px(14, 24, 6, 5, "#3a3957") + px(7, 29, 20, 3, "#3a3957")],
+  [46, 24, () => px(0, 0, 4, 24, "#5a3f6e") + px(42, 6, 4, 18, "#5a3f6e") + px(4, 8, 38, 10, "#54619a") + px(5, 5, 11, 6, "#cfd6ec") + px(18, 8, 24, 3, "#7683bd") + px(4, 18, 38, 3, "#4a3360")],
+  [16, 38, () => px(3, 0, 10, 3, "#8a6394") + px(1, 3, 14, 8, "#8a6394") + px(4, 11, 8, 1, "#ffe9a8") + px(7, 11, 2, 24, "#4f3659") + px(3, 35, 10, 3, "#4f3659")],
+  [26, 34, () => px(0, 0, 26, 34, "#4b4a6b") + [3, 13, 23].map((y) => px(3, y, 20, 9, "#5d5c80") + px(10, y + 4, 6, 1, "#25243c")).join("")],
+  [30, 20, () => px(0, 2, 18, 18, "#6b5170") + px(0, 2, 18, 3, "#86688c") + px(7, 2, 3, 18, "#8f7a78") + px(16, 8, 14, 12, "#5d4663") + px(16, 8, 14, 2, "#77597e")],
+  [18, 44, () => px(1, 0, 16, 44, "#573a4c") + px(3, 3, 12, 12, "#d8cfae") + px(8, 5, 2, 5, "#1a1330") + px(8, 8, 5, 2, "#1a1330") + px(5, 19, 8, 18, "#24182e") + px(8, 19, 2, 11, "#a98a4a") + px(7, 29, 4, 4, "#a98a4a")],
+  [22, 30, () => px(6, 0, 10, 7, "#3f6b5c") + px(0, 5, 11, 8, "#355c50") + px(10, 7, 12, 8, "#4a7a68") + px(4, 12, 14, 6, "#3f6b5c") + px(5, 19, 12, 11, "#8a4a50") + px(4, 18, 14, 3, "#a35a60")],
+  [40, 16, () => px(6, 4, 28, 12, "#5a4f86") + px(0, 8, 40, 8, "#5a4f86") + px(12, 0, 14, 6, "#5a4f86") + px(12, 1, 10, 2, "#7468a5") + px(4, 9, 8, 2, "#7468a5")],
+];
+
+// 줄줄이 유령과 가구를 채우고, 덜 가려진 자리에 찾을 후보를 넣는다. 돌려주는 값 = { svg, goals }
+function makeDream() {
+  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const items = [];
+  for (let base = 28; base < DREAM.h + 10; base += 23) {
+    for (let x = rnd(-6, 6); x < DREAM.w - 18;) {
+      const y = base + rnd(-4, 4);
+      if (Math.random() < 0.2) {
+        const [w, h, draw] = pick(DREAM_PROPS);
+        items.push({ x, y: y - h, w, h, base: y, draw }); x += w + rnd(1, 5);
+      } else {
+        items.push({ x, y: y - 18, ghost: {}, base: y }); x += rnd(22, 30);
+      }
+    }
+  }
+  items.sort((a, b) => a.base - b.base);
+  const area = (i) => (i.ghost ? { x: i.x - 1, y: i.y - 8, w: 27, h: 26 } : i);     // 모자와 든 물건까지
+  const covered = (n) => {                                        // 앞에 그려지는 것들이 가리는 비율
+    const a = area(items[n]);
+    return items.slice(n + 1).reduce((s, o) => {
+      const b = area(o);
+      return s + Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    }, 0) / (a.w * a.h);
+  };
+  const inside = (i) => i.x >= 4 && i.x <= DREAM.w - 30 && i.y >= 10 && i.y <= DREAM.h - 20;
+  const free = shuffle(items.map((i, n) => [i, n]).filter(([i]) => i.ghost && inside(i)).map(([i, n]) => ({ i, cover: covered(n) }))).sort((a, b) => (a.cover > 0.2) - (b.cover > 0.2) || (a.cover > 0.2 ? a.cover - b.cover : 0)).map((f) => f.i);
+  const goals = [];
+  shuffle(GHOST_TARGETS.slice()).forEach((t, n) => {              // 앞의 NAP_GHOSTS 마리가 목록에 나온다. 서로 멀리 떨어뜨린다
+    const far = (d) => free.find((i) => !i.goal && goals.every((g) => Math.hypot(g.x - i.x, g.y - i.y) >= d));
+    const slot = (n < CFG.NAP_GHOSTS && (far(110) || far(70))) || free.find((i) => !i.goal);
+    slot.goal = true; slot.ghost = Object.assign({}, t);
+    if (n < CFG.NAP_GHOSTS) goals.push(slot);
+  });
+  items.filter((i) => i.ghost).forEach((i) => {
+    if (!i.goal) {
+      const g = i.ghost;
+      g.eyes = pick(DECOYS.eyes);
+      if (Math.random() < 0.4) [g.hat, g.hc] = pick(DECOYS.hat);
+      if (Math.random() < 0.4) [g.hold, g.oc] = pick(DECOYS.hold);
+      if (Math.random() < 0.15) g.scarf = pick(DECOYS.scarf);
+    }
+    i.ghost.c = pick(["#a79ed0", "#9288be", "#b9b1dc", "#8f97c4"]);
+  });
+  const sky = px(0, 0, DREAM.w, DREAM.h, "#2b2148") + Array.from({ length: 60 }, () => px(rnd(0, DREAM.w), rnd(0, DREAM.h), rnd(20, 70), rnd(4, 14), pick(["#33285a", "#251c40", "#30264f"]))).join("");
+  const svg = `<svg viewBox="0 0 ${DREAM.w} ${DREAM.h}" shape-rendering="crispEdges" role="img" aria-label="유령이 가득한 꿈속">${sky}${items.map((i) => `<g transform="translate(${i.x} ${i.y})">${i.ghost ? ghostSvg(i.ghost) : i.draw()}</g>`).join("")}</svg>`;
+  return { svg, goals };
+}
+
+function nap() {
+  if (!G || !G.running || G.over) return;
+  const no = G.napped ? "쪽잠은 하루에 한 번뿐이에요."
+    : G.active.length ? "처리할 사건이 남아 있어서 잘 수 없어요."
+    : G.min > CFG.NAP_LAST ? "퇴근이 얼마 남지 않았어요. 지금 자면 안 돼요." : "";
+  if (no) { Sfx.click(); toast(no); return; }
+  const m = openModal({ title: "몰래 쪽잠 · 숨은 악령 찾기", cls: "nap-win", pause: true });
+  m.body.appendChild(mk("p", "hint", `그림을 끌어서 움직이며 유령들 사이에 숨은 악령 ${CFG.NAP_GHOSTS}마리를 ${CFG.NAP_SEC}초 안에 찾아 누르세요. 생김새는 아래 악령 목록에 있어요. 틀리면 ${CFG.NAP_WRONG_SEC}초가 줄어요. 모두 찾으면 피로도 0, 일부만 찾으면 −${CFG.NAP_SOME}, 하나도 못 찾으면 +${CFG.NAP_BAD}. 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
+  const stage = mk("div", "nap-stage");
+  const go = mk("button", "primary big", "잠들기 ▶"); go.type = "button";
+  const list = mk("ul", "nap-list");
+  const res = mk("p", "breath-res");
+  stage.appendChild(go);
+  m.body.append(stage, list, res);
+  const found = new Set();
+  let goals = [], endAt = 0, timer = null, drag = null, dragged = false;
+  const show = () => { res.textContent = `찾은 악령 ${found.size} / ${CFG.NAP_GHOSTS} · ${Math.max(0, Math.ceil((endAt - performance.now()) / 1000))}초`; };
+  const end = () => {
+    clearInterval(timer); timer = null;
+    const good = found.size > 0, all = found.size >= CFG.NAP_GHOSTS;
+    const msg = wakeUp(all, good);
+    toast(msg, good ? "good" : "tired");
+    if (modal !== m) return;                                      // 도중에 창을 닫았다
+    stage.className = "nap-stage " + (good ? "good" : "bad");
+    stage.replaceChildren(mk("p", "nap-end", all ? "꿀잠!" : good ? "선잠" : "악몽…"));
+    res.textContent = msg;
+    const a = mk("div", "check-actions end");
+    const back = mk("button", "primary", "근무로 돌아가기 ▶"); back.type = "button";
+    back.addEventListener("click", () => closeModal());
+    a.appendChild(back); m.body.appendChild(a); back.focus();
+  };
+  const tick = () => { if (performance.now() >= endAt) end(); else show(); };
+  // 끌어서 이동: 손가락은 브라우저 스크롤이 해 주므로 마우스만 직접 한다
+  stage.addEventListener("pointerdown", (e) => { dragged = false; drag = timer && e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop } : null; });
+  stage.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!(e.buttons & 1)) { drag = null; return; }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 6) dragged = true;
+    if (dragged) { stage.scrollLeft = drag.l - dx; stage.scrollTop = drag.t - dy; }
+  });
+  stage.addEventListener("click", (e) => {
+    if (!timer || dragged || e.target === go) return;
+    const svg = stage.firstChild, box = svg.getBoundingClientRect(), k = box.width / DREAM.w;
+    const x = (e.clientX - box.left) / k, y = (e.clientY - box.top) / k;
+    const i = goals.findIndex((g) => x >= g.x - DREAM.pad && x <= g.x + (g.ghost.hold ? 26 : 16) + DREAM.pad && y >= g.y - (g.ghost.hat || g.ghost.hold ? 8 : 0) - DREAM.pad && y <= g.y + 18 + DREAM.pad);
+    if (found.has(i)) return;
+    if (i >= 0) {
+      found.add(i); Sfx.hit();
+      svg.insertAdjacentHTML("beforeend", `<rect x="${goals[i].x - 4}" y="${goals[i].y - 11}" width="33" height="32" fill="none" stroke="#fd6" stroke-width="2"/>`);
+      list.children[i].classList.add("found");
+      if (found.size >= goals.length) { end(); return; }
+    } else {
+      endAt -= CFG.NAP_WRONG_SEC * 1000; Sfx.miss();
+      const w = mk("span", "nap-wrong", `−${CFG.NAP_WRONG_SEC}초`);
+      w.style.left = x * k + "px"; w.style.top = y * k + "px";
+      stage.appendChild(w); setTimeout(() => w.remove(), 700);
+    }
+    tick();
+  });
+  go.addEventListener("click", () => {
+    G.napped = true;
+    const dream = makeDream();
+    goals = dream.goals;
+    stage.classList.add("play");
+    stage.innerHTML = dream.svg;
+    list.before(mk("h3", "nap-title", "악령 목록"));
+    goals.forEach((g) => {
+      const li = mk("li");
+      li.innerHTML = `<svg viewBox="-3 -10 31 30" shape-rendering="crispEdges" aria-hidden="true">${ghostSvg(g.ghost)}</svg>`;
+      li.appendChild(mk("span", "", g.ghost.name));
+      list.appendChild(li);
+    });
+    stage.tabIndex = 0; stage.focus({ preventScroll: true });     // 방향키로도 움직인다
+    stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2; stage.scrollTop = (stage.scrollHeight - stage.clientHeight) / 2;
+    endAt = performance.now() + CFG.NAP_SEC * 1000;
+    timer = setInterval(tick, 100);
+    show();
+  });
+  m.onClose = () => { if (timer) end(); };                        // 시작한 뒤 닫으면 그때까지 찾은 만큼만
+  go.focus();
+}
+
+// 30분이 지난 것으로 하고 결과를 적용한다. 돌려주는 값 = 결과 문장
+function wakeUp(all, good) {
+  G.min += CFG.NAP_MIN;
+  G.fatTicks = Math.floor(G.min / CFG.FAT_EVERY);                  // 자는 동안은 피로도가 쌓이지 않는다
+  if (G.nextAt < G.min) {                                         // 자는 사이 터질 사건은 깨자마자
+    G.nextAt = G.min;
+    if (G.pool.length) firstNotSleepy(G.pool);                    // 악몽 직후 졸음(+30)이면 바로 끝나 버린다
+  }
+  const before = G.fatigue;
+  changeFatigue(all ? -before : good ? -CFG.NAP_SOME : Math.max(0, Math.min(CFG.NAP_BAD_MAX, before + CFG.NAP_BAD) - before));
+  if (good) Sfx.correct(); else { Sfx.wrong(); glitch(0.8, 500); }
+  renderClock();
+  const t = clockText(G.min);
+  if (all) return `꿀잠을 잤어요! 피로도 0 · ${t}`;
+  return good ? `선잠을 잤어요. 피로도 −${before - G.fatigue} · ${t}` : `악몽을 꿨어요… 피로도 +${G.fatigue - before} · ${t}`;
+}
+
+// ---- 아파트 수칙 -------------------------------------------
 
 // ---- 야간 경비 수칙 메모지 (시작할 때 · 책장 아래 메모를 누르면 다시) ----
 function openRules(onClose) {
@@ -585,7 +805,7 @@ GUIDE.push(
       <rect x="64" y="44" width="26" height="44" rx="3" fill="#cf3d3d" stroke="#14161b" stroke-width="2"/><text x="77" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">신고</text>
       <rect x="93" y="44" width="26" height="44" rx="3" fill="#d9a520" stroke="#14161b" stroke-width="2"/><text x="106" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#14161b">불</text>
       <rect x="122" y="44" width="26" height="44" rx="3" fill="#6b7290" stroke="#14161b" stroke-width="2"/><text x="135" y="70" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fff">가만히</text>` },
-  { title: "안전도 ↑ 피로도 ↓", sub: "졸리면 머그컵을 눌러 커피", svg: `
+  { title: "안전도 ↑ 피로도 ↓", sub: "졸리면 커피, 딱 한 번 몰래 쪽잠", svg: `
       <text x="10" y="22" font-size="10" font-weight="800" fill="#cfe">안전도</text>
       <rect x="50" y="13" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="14" width="70" height="9" rx="2" fill="#3fbf75"/>
       <text x="10" y="44" font-size="10" font-weight="800" fill="#cfe">피로도</text>
@@ -766,6 +986,7 @@ $("act-light").addEventListener("click", () => doAction("light"));
 $("act-nothing").addEventListener("click", () => doAction("nothing"));
 $("rules-note").addEventListener("click", () => { if (G && G.running && !G.over && !modal) { Sfx.open(); openRules(); } });
 el.mug.addEventListener("click", coffee);
+el.nap.addEventListener("click", nap);
 $("btn-start").addEventListener("click", begin);
 el.btnMute.addEventListener("click", toggleMute);
 Inv.onLens = (l) => { if (G && G.running) G.lenses.push(Object.assign({ min: G.min }, l)); };
@@ -857,7 +1078,7 @@ setupView();
 })();
 
 // 책상 위 그림을 모두 도트 그래픽으로 바꾼다 (글자는 그대로)
-[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".pencil", 2.4], [".mic", 2], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
+[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".nap", 3.4], [".pencil", 2.4], [".mic", 2], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
 
 CctvView.init(el.cctv);
 CctvView.onScare = jumpScare;

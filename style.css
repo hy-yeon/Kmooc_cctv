@@ -437,7 +437,11 @@ select.bsel.verdict.empty { background-color: rgba(255, 255, 255, .55); color: #
 .mug-btn.cooling .mug { filter: grayscale(.6) brightness(.7) drop-shadow(0 4px 0 rgba(0, 0, 0, .45)); }
 .mug-btn.cooling .steam { display: none; }
 .mug-btn.call { animation: ring-shake .4s 4; }
-.pencil { position: absolute; left: 11%; bottom: 18%; width: 10%; height: auto; transform: rotate(-14deg); }
+.nap-btn { left: 11%; }
+.nap-btn .nap { height: 82%; width: auto; }
+.nap-btn:hover:not(.cooling) .nap { transform: translateY(-3px); }
+.nap-btn.cooling .nap { filter: grayscale(.6) brightness(.7) drop-shadow(0 4px 0 rgba(0, 0, 0, .45)); }
+.pencil { position: absolute; left: 21%; bottom: 18%; width: 10%; height: auto; transform: rotate(-14deg); }
 .desk-top .keyboard { max-width: 46%; margin-right: 8%; }
 .desk-top .mouse { right: 19%; }
 
@@ -497,6 +501,23 @@ select.bsel.verdict.empty { background-color: rgba(255, 255, 255, .55); color: #
 .bd.hit { background: #3fbf75; border-color: #3fbf75; }
 .bd.miss { background: #e5484d; border-color: #e5484d; }
 .breath-res { text-align: center; font-weight: 800; font-size: 1.05rem; min-height: 1.4em; color: #fd6; }
+
+/* 쪽잠 미니게임 */
+.modal.nap-win { width: min(760px, 100%); }
+.nap-stage { position: relative; height: min(48vh, 420px); overflow: hidden; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #3a2a5c, #120e20); border: 4px solid #14161b; }
+@media (max-height: 700px) { .nap-stage { height: 38vh; } }   /* 작은 화면에서도 남은 시간이 보이게 */
+.nap-stage.play { display: block; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; cursor: grab; user-select: none; touch-action: pan-x pan-y; }
+.nap-stage.play:active { cursor: grabbing; }
+.nap-stage > svg { display: block; width: 1440px; height: 960px; }
+.nap-title { margin: 8px 0 4px; text-align: center; font-size: 1rem; color: #ff7a7a; }
+.nap-list { display: flex; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.nap-list li { flex: 1; word-break: keep-all; max-width: 120px; padding: 4px 2px; text-align: center; font-size: .72rem; font-weight: 700; background: #2b2148; border: 3px solid #14161b; }
+.nap-list svg { display: block; height: 52px; margin: 0 auto 2px; }
+.nap-list li.found { opacity: .4; text-decoration: line-through; }
+.nap-stage.good { background: #2f5f70; }
+.nap-stage.bad { background: #4a1420; }
+.nap-end { font-size: 2rem; font-weight: 800; color: #fff; }
+.nap-wrong { position: absolute; transform: translate(-50%, -50%); font-weight: 800; color: #ff7a7a; text-shadow: 2px 2px 0 #14161b; pointer-events: none; }
 
 /* 정산서 */
 .sum-stats { font-weight: 700; color: #cfe; }
@@ -625,8 +646,9 @@ body { image-rendering: pixelated; }
 /* 전화기는 더 크게 */
 .phone { right: 1.5%; height: 100%; }
 .phone canvas, .phone svg { height: 84%; }
-.desk-top .mouse { right: 21%; }
+.desk-top .mouse { right: 33%; }   /* 키보드 바로 옆 */
 .desk-top .keyboard { margin-right: 12%; }
+@media (max-width: 900px) { .nap-btn { left: 14%; } .desk-top .keyboard { max-width: 32%; margin-right: 10%; } }   /* 베개 자리 */
 .px-text span { position: absolute; white-space: nowrap; line-height: 1; }
 
 /* 필터에 안 맞는 책 페이지는 흐리게 */
@@ -659,7 +681,7 @@ button.pickchip:not(.thumb) .pc-name { font-size: .95rem; }
 .act-obj { background: none; padding: 0; cursor: pointer; transition: transform .12s, filter .12s; }
 .act-obj:hover { transform: translateY(-4px); filter: brightness(1.2); }
 .act-obj:focus-visible { outline: 3px solid #fd6; outline-offset: 3px; }
-.pencil-btn { position: absolute; left: 11%; bottom: 18%; width: 10%; }
+.pencil-btn { position: absolute; right: 15%; bottom: 18%; width: 10%; }   /* 전화기 왼쪽 */
 .pencil-btn .pencil { position: static; width: 100%; transform: rotate(-14deg); display: block; }
 .mic-btn { position: absolute; left: 23%; top: 50%; transform: translateY(-50%); height: 84%; display: flex; flex-direction: column; align-items: center; }
 .mic-btn:hover { transform: translateY(-54%); }
