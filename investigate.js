@@ -261,6 +261,7 @@ const Inv = (() => {
       if (!map.has(key)) map.set(key, { who: r.who, first: r, rows: [] });
       map.get(key).rows.push(r);
     });
+    if (![...map.keys()].some((k) => k[0] === "?")) map.set("?", { who: null, first: {}, rows: [] });   // NaN 페이지는 늘 맨 뒤에 있다(기록이 없어도)
     const order = (p) => (p.who ? RESIDENTS.findIndex((x) => x.key === p.who) : 999);
     return [...map.values()].sort((a, b) => order(a) - order(b));
   }
