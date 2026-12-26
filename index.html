@@ -17,7 +17,7 @@
         <li>밤 <b>22:00 → 01:00</b>. 알람이 울리면 <b>CCTV 카메라</b>를 바꿔 가며 이상한 것을 찾아 누르고, 전화가 오면 받는다.</li>
         <li>책장의 <b>출입표 · 택배장부</b>를 열어 문장의 빈칸을 골라 기록을 필터링한다. (고급 모드에선 코드를 직접 써도 된다)</li>
         <li>근거를 찾았으면 <b>정상처리 · 신고 · 추가조사</b> 중 하나로 판단한다.</li>
-        <li><b>안전도</b>는 높게, <b>피로도</b>는 낮게. 졸리면 머그컵을 눌러 커피를 마신다.</li>
+        <li><b>안전도</b>는 높게, <b>피로도</b>는 낮게. 졸리면 머그컵을 눌러 커피를 마시고, 사건이 없을 때 베개를 눌러 딱 한 번 <b>쪽잠</b>을 잔다.</li>
       </ol>
       <p class="intro-note">01:00에 안전도 60 이상이면 근무 성공. 피로도 100이나 안전도 0이면 바로 실패!</p>
       <button id="btn-start" class="primary big">야간 근무 시작 ▶</button>
@@ -110,6 +110,14 @@
               <text x="36" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#8f3a31" font-family="monospace">경비실</text>
             </svg>
             <span id="mug-cd" class="mug-cd">커피</span>
+          </button>
+          <button id="nap" class="mug-btn nap-btn" type="button" aria-label="몰래 쪽잠 자기 (근무당 한 번)">
+            <svg class="nap" viewBox="0 -6 110 96" role="presentation">
+              <path d="M10 40 C30 32 80 32 100 40 C106 54 106 68 100 82 C80 88 30 88 10 82 C4 68 4 54 10 40 Z" fill="#dfe6f2" stroke="#14161b" stroke-width="3" />
+              <path d="M26 58 C44 66 66 66 84 58" fill="none" stroke="#9fb0cc" stroke-width="4" />
+              <path d="M58 14 H72 L58 28 H72 M80 -2 H90 L80 8 H90" fill="none" stroke="#a77be0" stroke-width="4" />
+            </svg>
+            <span id="nap-cd" class="mug-cd">쪽잠</span>
           </button>
           <svg class="pencil" viewBox="0 0 160 60" role="presentation" aria-hidden="true">
             <g transform="rotate(-14 80 30)">

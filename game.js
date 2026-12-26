@@ -17,7 +17,10 @@ const CFG = {
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 20, WRONG: -10, MISS: -10,
   FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 30, BLUR_AT: 70,
-  COFFEE_CD: 20, COFFEE_BASE: 10, COFFEE_PER_HIT: 4, BREATHS: 5,
+  COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 3, BREATHS: 5,
+  NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
+  NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽: 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
+  NAP_SHADOWS: 10, NAP_SEC: 12, NAP_MOVE_MS: 900,   // 12초 안에 그림자 10마리, 0.9초마다 도망간다
 };
 
 // ---- 상태 -------------------------------------------------
@@ -33,6 +36,7 @@ const fresh = () => ({
   lenses: [],                   // { table, code, sentence, result, min }
   history: [],                  // { min, safety, fatigue }
   coffeeAt: -999,               // 마지막으로 커피를 마신 때
+  napped: false,                // 쪽잠은 근무당 한 번
   cam: "1F",
 });
 // 첫 사건(배열의 맨 끝, pop 으로 꺼낸다)이 피로도 사건이면 다른 것과 바꾼다
@@ -50,7 +54,7 @@ const el = {
   cctv: $("cctv-screen"), cctvTime: $("cctv-time"), cctvCam: $("cctv-cam"), caption: $("cctv-caption"),
   camTabs: $("cam-tabs"), camPrev: $("cam-prev"), camNext: $("cam-next"),
   clock: $("clock"), safetyFill: $("safety-fill"), fatigueFill: $("fatigue-fill"),
-  board: $("board-list"), boardCount: $("board-count"), phone: $("phone"), mug: $("mug"), mugCd: $("mug-cd"), toast: $("toast"),
+  board: $("board-list"), boardCount: $("board-count"), phone: $("phone"), mug: $("mug"), mugCd: $("mug-cd"), nap: $("nap"), napCd: $("nap-cd"), toast: $("toast"),
   btnMute: $("btn-mute"),
 };
 
@@ -476,6 +480,8 @@ function renderMug() {
   const left = Math.ceil(G.coffeeAt + CFG.COFFEE_CD - G.min);
   el.mug.classList.toggle("cooling", left > 0);
   el.mugCd.textContent = left > 0 ? `${left}분` : "커피";
+  el.nap.classList.toggle("cooling", G.napped || G.active.length > 0 || G.min > CFG.NAP_LAST);
+  el.napCd.textContent = G.napped ? "다 잤음" : "쪽잠";
 }
 
 function coffee() {
@@ -530,6 +536,82 @@ function coffee() {
   circle.focus();
 }
 
+// ---- 쪽잠 미니게임: 꿈속 그림자를 눌러 쫓아내기 (근무당 한 번) ----
+function nap() {
+  if (!G || !G.running || G.over) return;
+  const no = G.napped ? "쪽잠은 하루에 한 번뿐이에요."
+    : G.active.length ? "처리할 사건이 남아 있어서 잘 수 없어요."
+    : G.min > CFG.NAP_LAST ? "퇴근이 얼마 남지 않았어요. 지금 자면 안 돼요." : "";
+  if (no) { Sfx.click(); toast(no); return; }
+  const m = openModal({ title: "몰래 쪽잠 · 악몽 쫓기", cls: "nap-win", pause: true });
+  m.body.appendChild(mk("p", "hint", `${CFG.NAP_SEC}초 안에 꿈속 그림자 ${CFG.NAP_SHADOWS}마리를 눌러 쫓아내세요. 성공하면 꿀잠(피로도 0), 실패하면 악몽(피로도 +${CFG.NAP_BAD}). 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
+  const stage = mk("div", "nap-stage");
+  const go = mk("button", "primary big", "잠들기 ▶"); go.type = "button";
+  const res = mk("p", "breath-res"); res.setAttribute("role", "status");
+  stage.appendChild(go);
+  m.body.append(stage, res);
+  const shadow = mk("button", "nap-shadow"); shadow.type = "button"; shadow.setAttribute("aria-label", "그림자 쫓아내기");
+  let hits = 0, x = 50, y = 50, movedAt = 0, endAt = 0, timer = null;
+  const move = () => {
+    const ox = x, oy = y;
+    do { x = 10 + Math.random() * 80; y = 16 + Math.random() * 68; } while (Math.hypot(x - ox, y - oy) < 30);   // 같은 자리 연타로는 못 잡게
+    shadow.style.left = x + "%"; shadow.style.top = y + "%";
+    movedAt = performance.now();
+  };
+  const show = () => { res.textContent = `쫓아낸 그림자 ${hits} / ${CFG.NAP_SHADOWS} · ${Math.max(0, Math.ceil((endAt - performance.now()) / 1000))}초`; };
+  const end = (good) => {
+    clearInterval(timer); timer = null;
+    const msg = wakeUp(good);
+    toast(msg, good ? "good" : "tired");
+    if (modal !== m) return;                                      // 도중에 창을 닫았다
+    stage.classList.add(good ? "good" : "bad");
+    stage.replaceChildren(mk("p", "nap-end", good ? "꿀잠!" : "악몽…"));
+    res.textContent = msg;
+    const a = mk("div", "check-actions end");
+    const back = mk("button", "primary", "근무로 돌아가기 ▶"); back.type = "button";
+    back.addEventListener("click", () => closeModal());
+    a.appendChild(back); m.body.appendChild(a); back.focus();
+  };
+  const hit = () => {
+    if (!timer) return;
+    hits += 1; Sfx.hit();
+    if (hits >= CFG.NAP_SHADOWS) { end(true); return; }
+    move(); show();
+  };
+  shadow.addEventListener("pointerdown", hit);                    // click 은 누르는 사이 도망가면 빗나간다
+  shadow.addEventListener("click", (e) => { if (e.detail === 0) hit(); });      // 키보드
+  shadow.addEventListener("keydown", (e) => { if (e.repeat) e.preventDefault(); });
+  go.addEventListener("click", () => {
+    G.napped = true;
+    endAt = performance.now() + CFG.NAP_SEC * 1000;
+    stage.replaceChildren(shadow);
+    move(); show(); shadow.focus();
+    timer = setInterval(() => {
+      const now = performance.now();
+      if (now >= endAt) { end(false); return; }
+      if (now - movedAt >= CFG.NAP_MOVE_MS) move();
+      show();
+    }, 50);
+  });
+  m.onClose = () => { if (timer) end(false); };                   // 시작한 뒤 닫으면 악몽
+  go.focus();
+}
+
+// 30분이 지난 것으로 하고 결과를 적용한다. 돌려주는 값 = 결과 문장
+function wakeUp(good) {
+  G.min += CFG.NAP_MIN;
+  G.fatTicks = Math.floor(G.min / CFG.FAT_EVERY);                  // 자는 동안은 피로도가 쌓이지 않는다
+  if (G.nextAt < G.min) {                                         // 자는 사이 터질 사건은 깨자마자
+    G.nextAt = G.min;
+    if (G.pool.length) firstNotSleepy(G.pool);                    // 악몽 직후 졸음(+30)이면 바로 끝나 버린다
+  }
+  const before = G.fatigue;
+  changeFatigue(good ? -before : Math.max(0, Math.min(CFG.NAP_BAD_MAX, before + CFG.NAP_BAD) - before));
+  if (good) Sfx.correct(); else { Sfx.wrong(); glitch(0.8, 500); }
+  renderClock();
+  return good ? `꿀잠을 잤어요! 피로도 0 · ${clockText(G.min)}` : `악몽을 꿨어요… 피로도 +${G.fatigue - before} · ${clockText(G.min)}`;
+}
+
 // ---- 아파트 수칙 -------------------------------------------
 function renderRules() {
   const box = $("rules");
@@ -579,7 +661,7 @@ GUIDE.push(
       <rect x="22" y="52" width="36" height="38" rx="4" fill="#2f9e5f" stroke="#14161b" stroke-width="2"/><text x="40" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">정상</text>
       <rect x="62" y="52" width="36" height="38" rx="4" fill="#cf3d3d" stroke="#14161b" stroke-width="2"/><text x="80" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">신고</text>
       <rect x="102" y="52" width="36" height="38" rx="4" fill="#d9a520" stroke="#14161b" stroke-width="2"/><text x="120" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#14161b">조사</text>` },
-  { title: "안전도 ↑ 피로도 ↓", sub: "졸리면 머그컵을 눌러 커피", svg: `
+  { title: "안전도 ↑ 피로도 ↓", sub: "졸리면 커피, 딱 한 번 몰래 쪽잠", svg: `
       <text x="10" y="22" font-size="10" font-weight="800" fill="#cfe">안전도</text>
       <rect x="50" y="13" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="14" width="70" height="9" rx="2" fill="#3fbf75"/>
       <text x="10" y="44" font-size="10" font-weight="800" fill="#cfe">피로도</text>
@@ -744,6 +826,7 @@ $("book-entry").addEventListener("click", () => Inv.openBook("entry"));
 $("book-delivery").addEventListener("click", () => Inv.openBook("delivery"));
 el.phone.addEventListener("click", () => { if (G && G.running) answerPhone(); });
 el.mug.addEventListener("click", coffee);
+el.nap.addEventListener("click", nap);
 $("btn-start").addEventListener("click", begin);
 el.btnMute.addEventListener("click", toggleMute);
 Inv.onLens = (l) => { if (G && G.running) G.lenses.push(Object.assign({ min: G.min }, l)); };
@@ -835,7 +918,7 @@ setupView();
 })();
 
 // 책상 위 그림을 모두 도트 그래픽으로 바꾼다 (글자는 그대로)
-[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".pencil", 2.4], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
+[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".nap", 3.4], [".pencil", 2.4], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
 
 CctvView.init(el.cctv);
 CctvView.onScare = jumpScare;
