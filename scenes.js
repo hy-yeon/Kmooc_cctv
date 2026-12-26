@@ -584,6 +584,13 @@ const CctvView = (() => {
         },
       };
     },
+    // 1F 로비에 서 있는 고슴도치 (소리 센서 사건)
+    E26(root) {
+      const h = hedgehog(); h.position.set(1.4, 0, 0.9); h.scale.setScalar(1.5); h.rotation.y = -0.3; root.add(h);
+      return { targets: [h], update(t) { breathe(h, t, 0.04); } };
+    },
+    // 5F 복도를 서성이는 햄스터 (소리 센서 사건)
+    E27(root) { return wanderer(root, hamster(), 1.7, 0.4, 0.7); },
     // ---- 사건 E02~E31 중 새로 만든 것들 (동물 모델은 위의 것을 다시 쓴다) ----
     // 2F 복도를 뛰어다니는 카피바라
     E02(root) {
