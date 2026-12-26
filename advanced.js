@@ -4,7 +4,7 @@
 // (인터넷 · 설치 불필요, 즉시 실행)
 //
 // 쓸 수 있는 것
-//   표: df_entry, df_delivery          이름 붙이기: a = df_entry[...]      출력: print(x), len(x)
+//   표: df_entry          이름 붙이기: a = df_entry[...]      출력: print(x), len(x)
 //   거르기: df[ df['열'] == 값 ]  (== != > >= < <=)   (조건1) & (조건2)   (조건1) | (조건2)   ~조건
 //   열 고르기: df['열'], df[['열1', '열2']], df.열
 //   열(Series): .isnull() .notnull() .isna() .notna() .isin([..]) .unique() .nunique() .value_counts()
@@ -355,8 +355,8 @@ const PyLite = (() => {
         if (t.v === "None") return null;
         if (FUNCS.includes(t.v)) return { __t: "func", name: t.v };
         if (Object.prototype.hasOwnProperty.call(env, t.v)) return env[t.v];
-        if (t.v === "pd" || t.v === "sns" || t.v === "np") fail(`${t.v}. 함수는 고급 모드에서 아직 못 써요. df_entry / df_delivery 로 시작해 보세요.`);
-        fail(`NameError: '${t.v}' 라는 이름을 몰라요. 쓸 수 있는 표: df_entry, df_delivery` + (Object.keys(env).length > 2 ? ` · 내가 만든 이름: ${Object.keys(env).filter((k) => !k.startsWith("df_")).join(", ")}` : ""));
+        if (t.v === "pd" || t.v === "sns" || t.v === "np") fail(`${t.v}. 함수는 고급 모드에서 아직 못 써요. df_entry 로 시작해 보세요.`);
+        fail(`NameError: '${t.v}' 라는 이름을 몰라요. 쓸 수 있는 표: df_entry` + (Object.keys(env).length > 1 ? ` · 내가 만든 이름: ${Object.keys(env).filter((k) => !k.startsWith("df_")).join(", ")}` : ""));
       }
       if (t.t === "op" && t.v === "(") { const v = expr(); expect(")"); return v; }
       if (t.t === "op" && t.v === "[") {
@@ -400,7 +400,7 @@ const PyLite = (() => {
         if (/^(import|from)\s/.test(s)) continue;                        // import pandas as pd 같은 줄은 그냥 넘어간다
         const asg = s.match(/^([A-Za-z_가-힣][\w가-힣]*)\s*=(?!=)([\s\S]*)$/);
         if (asg) {
-          if (["df_entry", "df_delivery"].includes(asg[1])) fail(`${asg[1]} 은 원본 표라서 바꿀 수 없어요. 다른 이름을 붙여 주세요. 예) a = ...`);
+          if (asg[1] === "df_entry") fail(`${asg[1]} 은 원본 표라서 바꿀 수 없어요. 다른 이름을 붙여 주세요. 예) a = ...`);
           env[asg[1]] = evaluate(asg[2], env, printed);
           value = undefined;
         } else {

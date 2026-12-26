@@ -1,7 +1,7 @@
 // ============================================================
 // game.js — 야간 근무 시뮬레이션 엔진
 //   시계(실제 4초 = 게임 1분, 22:00 → 01:00) · 사건 발생(15분 또는 30분마다, 겹치지 않게)
-//   CCTV 카메라 6대 전환 · 전화 · 업무 게시판 · 사건 처리 창(정상처리 / 신고 / 추가조사)
+//   CCTV 카메라 6대 전환 · 전화 · 업무 게시판 · 사건 처리 창(장부 조사) · 수칙에 맞는 행동(연필 · 마이크 · 전화기 · 전등 스위치 · 가만히 있기)
 //   안전도 · 피로도 · 커피 미니게임 · 지지직 · 점프 스케어 · 근무 종료 정산서
 // 장부 조사(책 · 필터링 · 고급 모드)는 investigate.js (Inv), CCTV 화면은 scenes.js (CctvView),
 // 소리는 sound.js (Sfx), 사건 내용은 events.js, 장부 기록은 data.js 가 맡는다.
@@ -28,6 +28,7 @@ const fresh = () => ({
   safety: CFG.SAFE_START, fatigue: CFG.FAT_START,
   nextAt: 0,                    // 근무를 시작하자마자 첫 사건이 터진다. 그 뒤로는 15분 또는 30분마다
   pool: firstNotSleepy(shuffle(EVENT_LIST.slice())),
+  sel: null,                    // 게시판 메모로 고른 사건 (행동은 이 사건에 적용된다)
   active: [],                   // { def, at, status: "alert" | "ring" | "ready", readyAt }
   done: [],                     // { def, at, action, correct, missed, auto }
   lenses: [],                   // { table, code, sentence, result, min }
@@ -110,7 +111,7 @@ function tick() {
     spawn(G.pool.pop(), G.nextAt);
     G.nextAt += pick(CFG.GAPS);
   }
-  G.active.slice().forEach((ev) => { if (G.min >= ev.at + CFG.LIMIT) miss(ev); });   // 30분 지나면 놓침
+  G.active.slice().forEach((ev) => { if (G.min >= ev.at + CFG.LIMIT) timeUp(ev); });   // 30분 지나면 놓침 (정답이 '아무것도 안 함'이면 성공)
   if (G.over) return;
   if (G.min >= CFG.END) { finish(G.safety >= CFG.SAFE_GOAL); return; }
   renderClock();
@@ -150,6 +151,12 @@ function spawn(def, at) {
 
 const titleOf = (ev) => (ev.status === "ring" ? "걸려 온 전화" : ev.def.title);
 
+// 30분이 다 지났다. '아무것도 하지 않는다'가 정답이고 조사까지 마친 사건이면 성공, 아니면 놓침
+function timeUp(ev) {
+  if (ev.def.answer === "nothing" && ev.status === "ready" && lensesFor(ev).length) resolve(ev, "nothing");
+  else miss(ev);
+}
+
 function miss(ev) {
   G.active = G.active.filter((x) => x !== ev);
   CctvView.removeActor(ev.def.id);
@@ -174,8 +181,13 @@ function markFound(ev) {
 }
 
 // ---- 업무 게시판 -------------------------------------------
+let boardSig = "";
 function renderBoard() {
   if (!G) return;
+  // 시계가 0.1초마다 부르므로, 내용이 그대로면 다시 그리지 않는다 (카드가 지워지면 클릭이 사라진다)
+  const sig = G.active.map((ev) => `${ev.def.id}/${ev.status}/${Math.max(0, Math.ceil(ev.at + CFG.LIMIT - G.min))}`).join(",") + `|${G.done.length}|${G.sel ? G.sel.def.id : ""}`;
+  if (sig === boardSig) return;
+  boardSig = sig;
   el.board.innerHTML = "";
   el.boardCount.textContent = G.active.length ? `처리할 일 ${G.active.length}건` : "";
   if (!G.active.length) el.board.appendChild(mk("p", "board-empty", G.done.length ? "지금은 처리할 일이 없어요." : "아직 들어온 일이 없어요."));
@@ -183,10 +195,11 @@ function renderBoard() {
     const left = Math.max(0, Math.ceil(ev.at + CFG.LIMIT - G.min));
     const card = mk("button", "task-card " + ev.status); card.type = "button";
     const top = mk("span", "tc-top");
-    top.append(mk("b", "tc-time", clockText(ev.at)), mk("span", "tc-status", ev.status === "alert" ? "● 미확인" : ev.status === "ring" ? "☎ 전화 받기" : "조사 중"));
+    top.append(mk("b", "tc-time", clockText(ev.at)), mk("span", "tc-status", ev.status === "alert" ? "● 미확인" : ev.status === "ring" ? "☎ 전화 받기" : G.sel === ev ? "✔ 선택됨" : "조사 중"));
     const bar = mk("span", "tc-bar"); const fill = mk("i"); fill.style.width = (left / CFG.LIMIT) * 100 + "%"; bar.appendChild(fill);
     card.append(top, mk("span", "tc-title", titleOf(ev)), bar, mk("span", "tc-left", `남은 시간 ${left}분`));
     card.classList.toggle("urgent", left <= 8);
+    card.classList.toggle("sel", G.sel === ev);
     card.addEventListener("click", () => onCard(ev));
     el.board.appendChild(card);
   });
@@ -195,7 +208,6 @@ function renderBoard() {
 function onCard(ev) {
   Sfx.click();
   if (ev.status === "alert") {
-    setCam(ev.def.cam);
     caption(`${camLabel(ev.def.cam)} 화면에서 이상한 것을 찾아 눌러요.`, true);
   } else if (ev.status === "ring") answerPhone(ev);
   else openCase(ev);
@@ -401,6 +413,7 @@ const lensesFor = (ev) => uniqueLenses(G.lenses.filter((l) => ev.readyAt !== nul
 function openCase(ev) {
   if (!G.active.includes(ev) || ev.status !== "ready") return;
   const d = ev.def;
+  G.sel = ev; renderBoard();
   const m = openModal({ title: `사건 처리 · ${clockText(ev.at)} ${d.title}`, cls: "case-win" });
   m.caseOf = ev;
   const left = Math.max(0, Math.ceil(ev.at + CFG.LIMIT - G.min));
@@ -418,57 +431,46 @@ function openCase(ev) {
   step1.appendChild(mk("h3", "", "① 장부를 필터링해 근거 찾기"));
   step1.appendChild(mk("p", "hint", `살펴볼 장부: ${d.ledger}`));
   const books = mk("div", "case-books");
-  [["entry", "출입표 열기"], ["delivery", "택배장부 열기"]].forEach(([k, label]) => {
+  [["entry", "출입표 열기"]].forEach(([k, label]) => {
     const b = mk("button", "case-book " + k, label); b.type = "button";
     b.addEventListener("click", () => Inv.openBook(k, () => { if (!G.over) openCase(ev); }));
     books.appendChild(b);
   });
   step1.appendChild(books);
-  const used = lensesFor(ev);
-  const ul = mk("ul", "case-lenses");
-  if (!used.length) ul.appendChild(mk("li", "none", "아직 쓴 필터링이 없어요. 장부를 열어 문장의 빈칸을 골라 보세요."));
-  used.forEach((l) => { const li = mk("li"); li.append(mk("span", "", l.sentence), mk("b", "", ` → ${l.result}`)); ul.appendChild(li); });
-  step1.appendChild(ul);
   m.body.appendChild(step1);
 
   const step2 = mk("div", "case-step");
-  step2.appendChild(mk("h3", "", "② 업무 판단"));
-  const acts = mk("div", "case-actions");
-  ACTIONS.forEach((a) => {
-    const b = mk("button", "act-btn " + a.id); b.type = "button";
-    b.append(mk("b", "", a.label), mk("span", "", a.sub));
-    b.disabled = !used.length;
-    b.addEventListener("click", () => resolve(ev, a.id));
-    acts.appendChild(b);
-  });
-  step2.appendChild(acts);
-  if (!used.length) step2.appendChild(mk("p", "hint", "필터링을 하나 이상 써야 판단할 수 있어요."));
+  step2.appendChild(mk("h3", "", "② 수칙에 맞는 행동"));
+  step2.appendChild(mk("p", "hint", "창을 닫고 책상 · 벽의 물건을 눌러요: 연필(기록) · 마이크(방송) · 전화기(신고) · 전등 스위치(불 끄기). 아무것도 하지 않으려면 누르지 않고 시간이 지나기를 기다려요."));
+  const rb = mk("button", "", "수칙 다시 읽기"); rb.type = "button";
+  rb.addEventListener("click", () => openRules(() => { if (!G.over) openCase(ev); }));
+  step2.appendChild(rb);
   m.body.appendChild(step2);
 }
 
+// 책상 · 벽의 물건을 눌러 행동한다. 대상은 게시판에서 고른 사건 (사건이 하나뿐이면 자동)
+function doAction(action) {
+  if (!G || !G.running || G.over || modal) return;
+  Sfx.click();
+  const ready = G.active.filter((x) => x.status === "ready");
+  const ev = G.sel && G.active.includes(G.sel) && G.sel.status === "ready" ? G.sel : ready.length === 1 ? ready[0] : null;
+  if (!ev) { toast(ready.length ? "어느 사건에 대한 행동인지 게시판 메모를 먼저 눌러 골라요." : "지금은 행동할 사건이 없어요."); return; }
+  if (!lensesFor(ev).length) { toast("먼저 장부를 필터링해 근거를 찾아요. (메모를 눌러 장부 열기)"); return; }
+  resolve(ev, action);
+}
+
+// 행동을 하면 바로 안전도만 오르내린다. 정답 · 해설은 근무가 끝난 정산서에서 한꺼번에 보여 준다
 function resolve(ev, action) {
   const d = ev.def, correct = action === d.answer, used = lensesFor(ev);
   G.active = G.active.filter((x) => x !== ev);
+  if (G.sel === ev) G.sel = null;
   CctvView.removeActor(d.id);
   G.done.push({ def: d, at: ev.at, action, correct, lenses: used });
+  stopRingIfIdle();
   renderBoard(); renderCams();
   if (correct) Sfx.correct(); else Sfx.wrong();
-  const m = openModal({ title: correct ? "업무 평가 · 올바른 판단" : "업무 평가 · 아쉬운 판단", cls: "result-win " + (correct ? "ok" : "bad"), pause: true,
-    onClose: () => { if (!G.over) changeSafety(correct ? CFG.RIGHT : CFG.WRONG); } });
-  m.body.appendChild(mk("p", "result-banner", correct ? `✓ ${ACTION_LABEL[action]} — 안전도 +${CFG.RIGHT}` : `✗ ${ACTION_LABEL[action]} — 안전도 ${CFG.WRONG}  (정답: ${ACTION_LABEL[d.answer]})`));
-  m.body.appendChild(mk("p", "result-why", d.why));
-  m.body.appendChild(mk("p", "hint", "이렇게 필터링하면 근거가 보여요: " + d.lens));
-  if (used.length) {
-    m.body.appendChild(mk("h3", "", "내가 쓴 필터링 → 코드"));
-    used.forEach((l) => { const box = mk("div", "code-pair"); box.append(mk("p", "", l.sentence), mk("pre", "code-block", l.code)); m.body.appendChild(box); });
-  }
-  const a = mk("div", "check-actions end");
-  const go = mk("button", "primary", "근무로 돌아가기 ▶"); go.type = "button";
-  go.addEventListener("click", () => closeModal());
-  a.appendChild(go);
-  m.body.appendChild(a);
-  go.focus({ preventScroll: true });
-  m.body.scrollTop = 0;
+  toast(`${ACTION_LABEL[action]} · 안전도 ${correct ? "+" + CFG.RIGHT : CFG.WRONG}`, correct ? "" : "bad");
+  changeSafety(correct ? CFG.RIGHT : CFG.WRONG);
 }
 
 // ---- 커피 미니게임: 숨을 고르듯 원이 가장 커질 때 누르기 (5번) ----
@@ -530,14 +532,25 @@ function coffee() {
   circle.focus();
 }
 
-// ---- 아파트 수칙 -------------------------------------------
-function renderRules() {
-  const box = $("rules");
-  box.innerHTML = "";
-  box.appendChild(mk("h4", "", "아파트 수칙"));
+// ---- 야간 경비 수칙 메모지 (시작할 때 · 책장 아래 메모를 누르면 다시) ----
+function openRules(onClose) {
+  const m = openModal({ title: "야간 경비 수칙", cls: "rules-win", onClose, pause: true });
+  const paper = mk("div", "rules-memo");
+  paper.appendChild(mk("h4", "", "야간 경비 수칙"));
   const ol = mk("ol");
-  RULES.forEach((r) => ol.appendChild(mk("li", "", r)));
-  box.appendChild(ol);
+  RULES.forEach((r) => {
+    const li = mk("li");
+    li.append(mk("span", "", r.text + " → "), mk("b", "rule-act", ACTION_LABEL[r.act]), mk("em", "rule-obj", ACTIONS.find((a) => a.id === r.act).obj));
+    ol.appendChild(li);
+  });
+  paper.appendChild(ol);
+  m.body.appendChild(paper);
+  const a = mk("div", "check-actions end");
+  const ok = mk("button", "primary big", "확인 ▶"); ok.type = "button";
+  ok.addEventListener("click", () => closeModal());
+  a.appendChild(ok);
+  m.body.appendChild(a);
+  ok.focus();
 }
 
 // ---- 근무 안내 (시작할 때 한 번): 그림 5장 ----
@@ -555,13 +568,11 @@ const GUIDE = [
   { title: "장부를 확인한다", sub: "전화 민원도 장부로 확인해요", svg: `
     <rect x="18" y="22" width="22" height="72" rx="2" fill="#2f7f86" stroke="#14161b" stroke-width="2.5"/>
     <text x="29" y="44" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">출</text><text x="29" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">입</text><text x="29" y="68" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">표</text>
-    <rect x="43" y="16" width="22" height="78" rx="2" fill="#a8452f" stroke="#14161b" stroke-width="2.5"/>
-    <text x="54" y="38" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">택</text><text x="54" y="50" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">배</text><text x="54" y="62" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">장</text><text x="54" y="74" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">부</text>
-    <rect x="10" y="94" width="64" height="6" fill="#8a6a46"/>
+    <rect x="10" y="94" width="40" height="6" fill="#8a6a46"/>
     <path d="M84 30 L116 24 L148 30 L148 92 L116 86 L84 92 Z" fill="#efe6c8" stroke="#14161b" stroke-width="2.5"/><path d="M116 24 L116 86" stroke="#14161b" stroke-width="2"/>
     <path d="M90 42 H110 M90 52 H110 M90 62 H110 M90 72 H106 M122 42 H142 M122 52 H142 M122 62 H142 M122 72 H138" stroke="#8a7a55" stroke-width="3"/>
-    <path d="M70 56 H80" stroke="#fd6" stroke-width="3"/><path d="M78 50 L84 56 L78 62" fill="none" stroke="#fd6" stroke-width="3"/>` },
-  { title: "빈칸을 채워 필터링한다", sub: "드롭다운으로 골라 표를 줄여요", svg: `
+    <path d="M46 56 H80" stroke="#fd6" stroke-width="3"/><path d="M78 50 L84 56 L78 62" fill="none" stroke="#fd6" stroke-width="3"/>` },
+  { title: "빈칸을 채워 필터링한다", sub: "눌러서 골라 표를 줄여요", svg: `
     <rect x="8" y="8" width="144" height="22" rx="4" fill="#15171f"/>
     <rect x="14" y="12" width="56" height="14" rx="3" fill="#fd6"/><text x="38" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">동물</text><path d="M62 17 L66 17 L64 20 Z" fill="#15171f"/>
     <rect x="76" y="12" width="48" height="14" rx="3" fill="#fd6"/><text x="96" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">햄스터</text><path d="M116 17 L120 17 L118 20 Z" fill="#15171f"/>
@@ -573,12 +584,12 @@ const GUIDE = [
 ];
 
 GUIDE.push(
-  { title: "업무를 판단한다", sub: "정상처리 · 신고 · 추가조사 중 하나", svg: `
+  { title: "업무를 판단한다", sub: "수칙에 맞는 물건을 눌러요", svg: `
       <rect x="14" y="10" width="132" height="90" rx="6" fill="#1e2230" stroke="#14161b" stroke-width="3"/>
       <rect x="22" y="18" width="116" height="22" rx="3" fill="#efe6c8"/><path d="M28 26 H120 M28 33 H100" stroke="#8a7a55" stroke-width="2.5"/>
-      <rect x="22" y="52" width="36" height="38" rx="4" fill="#2f9e5f" stroke="#14161b" stroke-width="2"/><text x="40" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">정상</text>
+      <rect x="22" y="52" width="36" height="38" rx="4" fill="#2f9e5f" stroke="#14161b" stroke-width="2"/><text x="40" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">기록</text>
       <rect x="62" y="52" width="36" height="38" rx="4" fill="#cf3d3d" stroke="#14161b" stroke-width="2"/><text x="80" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">신고</text>
-      <rect x="102" y="52" width="36" height="38" rx="4" fill="#d9a520" stroke="#14161b" stroke-width="2"/><text x="120" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#14161b">조사</text>` },
+      <rect x="102" y="52" width="36" height="38" rx="4" fill="#d9a520" stroke="#14161b" stroke-width="2"/><text x="120" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#14161b">방송</text>` },
   { title: "안전도 ↑ 피로도 ↓", sub: "졸리면 머그컵을 눌러 커피", svg: `
       <text x="10" y="22" font-size="10" font-weight="800" fill="#cfe">안전도</text>
       <rect x="50" y="13" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="14" width="70" height="9" rx="2" fill="#3fbf75"/>
@@ -684,6 +695,15 @@ function showSummary(success, reason) {
   });
   m.body.appendChild(t);
 
+  m.body.appendChild(mk("h3", "", "사건별 정답 해설"));
+  G.done.filter((r) => !r.auto).sort((a, b) => a.at - b.at).forEach((r) => {
+    const box = mk("div", "code-pair");
+    const mine = r.missed ? (r.unfinished ? "처리 못 함" : "놓침") : ACTION_LABEL[r.action];
+    box.append(mk("p", "", `${clockText(r.at)} ${r.def.title} — 내 행동: ${mine} / 정답: ${ACTION_LABEL[r.def.answer]}`), mk("p", "result-why", r.def.why), mk("p", "hint", "이렇게 필터링하면 근거가 보여요: " + r.def.lens));
+    if (r.lenses && r.lenses.length) r.lenses.forEach((l) => box.append(mk("p", "hint", "내가 쓴 필터링: " + l.sentence), mk("pre", "code-block", l.code)));
+    m.body.appendChild(box);
+  });
+
   m.body.appendChild(mk("h3", "", "오늘 밤 쓴 필터링 코드 모음"));
   const codes = uniqueLenses(G.lenses);
   if (!codes.length) m.body.appendChild(mk("p", "hint", "쓴 필터링이 없어요."));
@@ -715,12 +735,12 @@ function start() {
   clearInterval(ringTimer); ringTimer = null;
   el.phone.classList.remove("ringing");
   setCam("1F");
-  renderRules(); renderMeters(); renderClock(); renderCams();
+  renderMeters(); renderClock(); renderCams();
   G.running = true;
   G.last = performance.now();
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 100);
-  openGuide();
+  openGuide(() => { if (G && !G.over) openRules(); });
 }
 
 // 시작 화면 → 근무 시작. 첫 클릭이라 여기서 소리도 켠다.
@@ -741,8 +761,14 @@ function toggleMute() {
 
 // ---- 이벤트 / 시작 ----------------------------------------
 $("book-entry").addEventListener("click", () => Inv.openBook("entry"));
-$("book-delivery").addEventListener("click", () => Inv.openBook("delivery"));
-el.phone.addEventListener("click", () => { if (G && G.running) answerPhone(); });
+el.phone.addEventListener("click", () => {
+  if (!G || !G.running) return;
+  if (G.active.some((x) => x.status === "ring")) answerPhone(); else doAction("report");     // 울리지 않을 때 누르면 신고
+});
+$("act-record").addEventListener("click", () => doAction("record"));
+$("act-broadcast").addEventListener("click", () => doAction("broadcast"));
+$("act-light").addEventListener("click", () => doAction("light"));
+$("rules-note").addEventListener("click", () => { if (G && G.running && !G.over && !modal) { Sfx.open(); openRules(); } });
 el.mug.addEventListener("click", coffee);
 $("btn-start").addEventListener("click", begin);
 el.btnMute.addEventListener("click", toggleMute);
@@ -835,7 +861,7 @@ setupView();
 })();
 
 // 책상 위 그림을 모두 도트 그래픽으로 바꾼다 (글자는 그대로)
-[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".pencil", 2.4], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
+[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".pencil", 2.4], [".mic", 2], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
 
 CctvView.init(el.cctv);
 CctvView.onScare = jumpScare;

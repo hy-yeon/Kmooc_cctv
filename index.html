@@ -15,8 +15,8 @@
       <p class="intro-lead">영상은 거짓말을 해도, 데이터는 거짓말을 안 한다.</p>
       <ol class="intro-rules">
         <li>밤 <b>22:00 → 01:00</b>. 알람이 울리면 <b>CCTV 카메라</b>를 바꿔 가며 이상한 것을 찾아 누르고, 전화가 오면 받는다.</li>
-        <li>책장의 <b>출입표 · 택배장부</b>를 열어 문장의 빈칸을 골라 기록을 필터링한다. (고급 모드에선 코드를 직접 써도 된다)</li>
-        <li>근거를 찾았으면 <b>정상처리 · 신고 · 추가조사</b> 중 하나로 판단한다.</li>
+        <li>책장의 <b>출입표</b>를 열어 문장의 빈칸을 눌러 골라 기록을 필터링한다. (고급 모드에선 코드를 직접 써도 된다)</li>
+        <li>근거를 찾았으면 <b>수칙</b>에 맞춰 <b>기록 · 방송 · 신고 · 불 끄기</b> 중 하나를 하거나, 아무것도 하지 않는다. (책상과 벽의 물건을 눌러서 한다)</li>
         <li><b>안전도</b>는 높게, <b>피로도</b>는 낮게. 졸리면 머그컵을 눌러 커피를 마신다.</li>
       </ol>
       <p class="intro-note">01:00에 안전도 60 이상이면 근무 성공. 피로도 100이나 안전도 0이면 바로 실패!</p>
@@ -40,15 +40,18 @@
       </header>
 
       <div class="desk" id="desk">
-        <!-- 왼쪽: 책장(출입표 · 택배장부) · 이달의 직원 액자 -->
+        <!-- 왼쪽: 책장(출입표) · 이달의 직원 액자 -->
         <div class="left">
           <div class="shelf">
             <div class="shelf-books">
+              <span class="book deco d2" aria-hidden="true"></span>
               <button id="book-entry" class="book entry" type="button" aria-label="출입표 열기"><span class="book-title">출입표</span></button>
-              <button id="book-delivery" class="book delivery" type="button" aria-label="택배장부 열기"><span class="book-title">택배장부</span></button>
+              <span class="book deco d3" aria-hidden="true"></span><span class="book deco d4" aria-hidden="true"></span>
             </div>
             <div class="shelf-board" aria-hidden="true"></div>
           </div>
+          <button id="rules-note" class="rules-note" type="button" aria-label="야간 경비 수칙 다시 읽기"><b>야간 경비 수칙</b><span>눌러서 다시 읽기</span></button>
+          <button id="act-light" class="wall-switch" type="button" aria-label="불을 끈다 (전등 스위치)"><svg viewBox="0 0 48 72" role="presentation" aria-hidden="true"><rect x="2" y="2" width="44" height="68" rx="4" fill="#d8d2bf" stroke="#14161b" stroke-width="3"/><rect x="12" y="12" width="24" height="48" rx="3" fill="#8a8470" stroke="#14161b" stroke-width="2"/><rect x="14" y="14" width="20" height="21" rx="2" fill="#f2ecd6"/><circle cx="8" cy="8" r="2" fill="#6b6654"/><circle cx="40" cy="64" r="2" fill="#6b6654"/></svg><span>전등</span></button>
           <svg class="frame" viewBox="0 0 120 150" role="img" aria-label="이달의 직원 액자 (장식)">
             <rect x="4" y="4" width="112" height="134" rx="4" fill="#5b3a22" stroke="#2b1d14" stroke-width="3" />
             <rect x="14" y="14" width="92" height="114" fill="#efe6c8" />
@@ -90,7 +93,6 @@
 
         <!-- 오른쪽: 아파트 수칙 · 업무 게시판 -->
         <aside class="side">
-          <div id="rules" class="rules-paper" aria-label="아파트 수칙"></div>
           <section class="task-board" aria-label="업무 게시판">
             <h4>업무 게시판 <span id="board-count"></span></h4>
             <div id="board-list" class="board-list"></div>
@@ -111,7 +113,7 @@
             </svg>
             <span id="mug-cd" class="mug-cd">커피</span>
           </button>
-          <svg class="pencil" viewBox="0 0 160 60" role="presentation" aria-hidden="true">
+          <button id="act-record" class="act-obj pencil-btn" type="button" aria-label="기록한다 (연필)"><svg class="pencil" viewBox="0 0 160 60" role="presentation" aria-hidden="true">
             <g transform="rotate(-14 80 30)">
               <rect x="10" y="33" width="148" height="8" fill="#1a120c" />
               <path d="M8 30 L26 21 L26 39 Z" fill="#e8c9a0" stroke="#14161b" stroke-width="2" />
@@ -122,7 +124,8 @@
               <rect x="134" y="21" width="10" height="18" fill="#9aa0a6" stroke="#14161b" stroke-width="2" />
               <rect x="144" y="21" width="12" height="18" fill="#d98a8a" stroke="#14161b" stroke-width="2" />
             </g>
-          </svg>
+          </svg><span>기록</span></button>
+          <button id="act-broadcast" class="act-obj mic-btn" type="button" aria-label="방송을 내보낸다 (마이크)"><svg class="mic" viewBox="0 0 60 100" role="presentation" aria-hidden="true"><ellipse cx="30" cy="92" rx="24" ry="6" fill="#14161b"/><rect x="26" y="52" width="8" height="38" fill="#4a4e58" stroke="#14161b" stroke-width="2"/><rect x="14" y="84" width="32" height="8" rx="3" fill="#2a2d33" stroke="#14161b" stroke-width="2"/><rect x="16" y="6" width="28" height="46" rx="14" fill="#9aa0a6" stroke="#14161b" stroke-width="3"/><path d="M20 20 H40 M20 28 H40 M20 36 H40" stroke="#4a4e58" stroke-width="2"/><rect x="20" y="10" width="6" height="14" rx="3" fill="#d6dae0"/></svg><span>마이크</span></button>
           <svg id="kb" class="keyboard" viewBox="0 0 490 176" role="presentation" aria-hidden="true"></svg>
           <svg id="ms" class="mouse" viewBox="0 0 100 170" role="presentation" aria-hidden="true"></svg>
           <button id="phone" class="phone" type="button" aria-label="전화 받기">

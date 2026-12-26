@@ -649,6 +649,7 @@ const CctvView = (() => {
       };
     },
   };
+  ACTORS.E19 = ACTORS.E01;      // 3층 그림자도 B1 그림자와 같은 모습 (shortcut: 3F 시점에서 위치가 어색하면 따로 만들 것)
 
   // ---------- 준비 / 구역 전환 / 루프 ----------
   function dispose(group) {
