@@ -20,7 +20,7 @@ const CFG = {
   COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 3, BREATHS: 5,
   NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
   NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽: 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
-  NAP_SHADOWS: 10, NAP_SEC: 12, NAP_MOVE_MS: 900,   // 12초 안에 그림자 10마리, 0.9초마다 도망간다
+  NAP_GHOSTS: 5, NAP_SEC: 30, NAP_WRONG_SEC: 3,     // 30초 안에 유령 5마리, 엉뚱한 곳을 누르면 3초 줄어든다
 };
 
 // ---- 상태 -------------------------------------------------
@@ -536,29 +536,63 @@ function coffee() {
   circle.focus();
 }
 
-// ---- 쪽잠 미니게임: 꿈속 그림자를 눌러 쫓아내기 (근무당 한 번) ----
+// ---- 쪽잠 미니게임: 꿈속 경비실에서 숨은 유령 찾기 (근무당 한 번) ----
+// 그림은 320×190 칸. 뒤(벽·어두운 틈) → 유령 → 앞(가구) 순서로 그려서 유령이 가구에 가려진다.
+const GHOST = { w: 24, h: 26, pad: 3 };
+const GHOST_SPOTS = [                                             // 숨을 수 있는 곳 [유령 왼쪽 위 칸, 몸 색 = 뒤 배경보다 조금 다르게]
+  [30, 12, "#221a3b"], [14, 74, "#241a3e"], [50, 105, "#241a3e"], [100, 22, "#221a3b"], [139, 34, "#101534"], [184, 82, "#221a3b"],
+  [218, 14, "#221a3b"], [262, 52, "#0d1220"], [131, 130, "#21183a"], [212, 134, "#21183a"], [284, 94, "#221a3b"], [24, 146, "#150f28"],
+];
+function dreamSvg(spots) {
+  const r = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+  const row = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+  const books = (x, y, list) => list.map(([dx, w, h, c]) => r(x + dx, y - h, w, h, c) + r(x + dx, y - h + 3, w, 2, "#1b1430")).join("");
+  const back = r(0, 0, 320, 190, "#2b2148") + row(20, (i) => r(i * 16, 0, 2, 142, "#33285a"))
+    + r(0, 142, 320, 48, "#1e1736") + row(6, (i) => r(0, 142 + i * 9, 320, 1, "#2a2049")) + r(0, 138, 320, 4, "#3d2f66")
+    + r(10, 36, 68, 106, "#171029")                               // 책장 속
+    + r(126, 16, 48, 48, "#18204a") + r(156, 20, 12, 12, "#d8d2f0") + r(152, 20, 6, 8, "#18204a") + r(132, 24, 2, 2, "#a9a2d8") + r(142, 20, 2, 2, "#a9a2d8")
+    + r(202, 42, 40, 30, "#141c30") + r(250, 48, 44, 34, "#141c30")   // 모니터 화면
+    + row(7, (i) => r(202, 44 + i * 4, 40, 1, "#1b2740")) + row(8, (i) => r(250, 50 + i * 4, 44, 1, "#1b2740"))
+    + r(112, 122, 136, 48, "#150f26");                            // 책상 밑
+  const ghosts = spots.map(([x, y, c], i) => `<g fill="${c}" class="ghost" style="animation-delay:-${(Math.random() * 5).toFixed(1)}s" data-i="${i}" transform="translate(${x} ${y})">
+      <path d="M4 2H8V0H16V2H20V6H24V26H20V23H15V26H9V23H4V26H0V6H4Z"/><rect class="eye" x="5" y="9" width="4" height="4"/><rect class="eye" x="15" y="9" width="4" height="4"/></g>`).join("");
+  const front = r(6, 32, 76, 5, "#5a3f6e") + r(6, 32, 5, 112, "#4a3360") + r(77, 32, 5, 112, "#4a3360")      // 책장
+    + [66, 100, 138].map((y) => r(6, y, 76, 4, "#5a3f6e")).join("")
+    + books(12, 66, [[0, 7, 22, "#7a3f5c"], [8, 6, 25, "#3f5a7a"], [15, 8, 20, "#6a5a3f"], [34, 6, 24, "#3f7a6a"], [41, 9, 21, "#7a3f5c"], [51, 6, 25, "#54407a"], [58, 6, 19, "#3f5a7a"]])
+    + books(12, 100, [[0, 5, 14, "#6a5a3f"], [22, 7, 24, "#54407a"], [30, 6, 21, "#7a3f5c"], [37, 8, 25, "#3f5a7a"], [46, 6, 18, "#3f7a6a"], [53, 9, 23, "#6a5a3f"]])
+    + books(12, 138, [[0, 8, 25, "#3f5a7a"], [9, 6, 22, "#7a3f5c"], [16, 7, 26, "#3f7a6a"], [24, 8, 20, "#54407a"], [33, 4, 24, "#6a5a3f"], [58, 7, 22, "#7a3f5c"]])
+    + r(122, 12, 56, 4, "#5a3f6e") + r(122, 64, 56, 5, "#5a3f6e") + r(122, 12, 4, 56, "#5a3f6e") + r(174, 12, 4, 56, "#5a3f6e") + r(149, 16, 3, 48, "#5a3f6e")   // 창틀
+    + r(110, 8, 14, 74, "#573064") + r(113, 8, 2, 74, "#6d3d7c") + r(119, 8, 2, 74, "#6d3d7c") + r(176, 8, 14, 74, "#573064") + r(179, 8, 2, 74, "#6d3d7c") + r(185, 8, 2, 74, "#6d3d7c") + r(106, 5, 88, 4, "#7a5a8e")   // 커튼
+    + [[198, 38, 48, 38, 40, 30], [246, 44, 52, 42, 44, 34]].map(([x, y, w, h, sw, sh]) => `<path fill-rule="evenodd" fill="#4b4a6b" d="M${x} ${y}h${w}v${h}h-${w}zM${x + 4} ${y + 4}v${sh}h${sw}v-${sh}z"/>` + r(x + w - 8, y + h - 3, 3, 2, "#c0475a")).join("")   // 모니터 틀
+    + r(216, 76, 12, 6, "#3a3957") + r(266, 86, 12, 8, "#3a3957") + r(204, 82, 36, 4, "#3a3957")
+    + r(88, 40, 16, 20, "#5a3f6e") + r(90, 42, 12, 16, "#8a7fae") + r(94, 45, 4, 5, "#4a4270") + r(92, 51, 8, 7, "#4a4270")          // 액자
+    + r(100, 112, 160, 10, "#6a4a72") + r(100, 112, 160, 2, "#8a6394") + r(104, 122, 10, 52, "#4f3659") + r(246, 122, 10, 52, "#4f3659")   // 책상
+    + r(160, 122, 46, 34, "#5b3f66") + r(164, 126, 38, 11, "#6a4a72") + r(164, 141, 38, 11, "#6a4a72") + r(180, 130, 6, 2, "#c9b48a") + r(180, 145, 6, 2, "#c9b48a")
+    + r(120, 100, 10, 12, "#8f3a51") + r(130, 103, 3, 6, "#8f3a51") + r(138, 107, 40, 5, "#39365a") + row(9, (i) => r(140 + i * 4, 108, 3, 2, "#56527c"))
+    + r(186, 103, 22, 9, "#8a3550") + r(184, 100, 26, 4, "#a8425f")
+    + r(270, 112, 46, 66, "#4b4a6b") + r(270, 112, 46, 3, "#66648c") + [118, 138, 158].map((y) => r(274, y, 38, 16, "#57567a") + r(289, y + 6, 8, 2, "#25243c")).join("")   // 서류함
+    + r(14, 162, 44, 26, "#6b5170") + r(14, 162, 44, 4, "#86688c") + r(33, 162, 6, 26, "#8f7a78") + r(52, 170, 30, 18, "#5d4663") + r(52, 170, 30, 3, "#77597e")   // 상자
+    + r(226, 160, 18, 22, "#3d3a5c") + r(224, 157, 22, 4, "#56527c");                                          // 휴지통
+  return `<svg viewBox="0 0 320 190" shape-rendering="crispEdges" role="img" aria-label="꿈속 경비실. 유령 ${spots.length}마리가 숨어 있다">${back}${ghosts}${front}</svg>`;
+}
+
 function nap() {
   if (!G || !G.running || G.over) return;
   const no = G.napped ? "쪽잠은 하루에 한 번뿐이에요."
     : G.active.length ? "처리할 사건이 남아 있어서 잘 수 없어요."
     : G.min > CFG.NAP_LAST ? "퇴근이 얼마 남지 않았어요. 지금 자면 안 돼요." : "";
   if (no) { Sfx.click(); toast(no); return; }
-  const m = openModal({ title: "몰래 쪽잠 · 악몽 쫓기", cls: "nap-win", pause: true });
-  m.body.appendChild(mk("p", "hint", `${CFG.NAP_SEC}초 안에 꿈속 그림자 ${CFG.NAP_SHADOWS}마리를 눌러 쫓아내세요. 성공하면 꿀잠(피로도 0), 실패하면 악몽(피로도 +${CFG.NAP_BAD}). 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
+  const m = openModal({ title: "몰래 쪽잠 · 숨은 유령 찾기", cls: "nap-win", pause: true });
+  m.body.appendChild(mk("p", "hint", `꿈속 경비실에 숨은 유령 ${CFG.NAP_GHOSTS}마리를 ${CFG.NAP_SEC}초 안에 찾아 누르세요. 가끔 빨간 눈이 깜빡여요. 엉뚱한 곳을 누르면 ${CFG.NAP_WRONG_SEC}초가 줄어요. 모두 찾으면 꿀잠(피로도 0), 못 찾으면 악몽(피로도 +${CFG.NAP_BAD}). 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
   const stage = mk("div", "nap-stage");
   const go = mk("button", "primary big", "잠들기 ▶"); go.type = "button";
-  const res = mk("p", "breath-res"); res.setAttribute("role", "status");
+  const res = mk("p", "breath-res");
   stage.appendChild(go);
   m.body.append(stage, res);
-  const shadow = mk("button", "nap-shadow"); shadow.type = "button"; shadow.setAttribute("aria-label", "그림자 쫓아내기");
-  let hits = 0, x = 50, y = 50, movedAt = 0, endAt = 0, timer = null;
-  const move = () => {
-    const ox = x, oy = y;
-    do { x = 10 + Math.random() * 80; y = 16 + Math.random() * 68; } while (Math.hypot(x - ox, y - oy) < 30);   // 같은 자리 연타로는 못 잡게
-    shadow.style.left = x + "%"; shadow.style.top = y + "%";
-    movedAt = performance.now();
-  };
-  const show = () => { res.textContent = `쫓아낸 그림자 ${hits} / ${CFG.NAP_SHADOWS} · ${Math.max(0, Math.ceil((endAt - performance.now()) / 1000))}초`; };
+  const spots = shuffle(GHOST_SPOTS.slice()).slice(0, CFG.NAP_GHOSTS);
+  const found = new Set();
+  let endAt = 0, timer = null;
+  const show = () => { res.textContent = `찾은 유령 ${found.size} / ${CFG.NAP_GHOSTS} · ${Math.max(0, Math.ceil((endAt - performance.now()) / 1000))}초`; };
   const end = (good) => {
     clearInterval(timer); timer = null;
     const msg = wakeUp(good);
@@ -572,26 +606,32 @@ function nap() {
     back.addEventListener("click", () => closeModal());
     a.appendChild(back); m.body.appendChild(a); back.focus();
   };
-  const hit = () => {
+  const tick = () => { if (performance.now() >= endAt) end(false); else show(); };
+  const press = (e) => {                                          // 가구에 가려진 부분을 눌러도 되도록 좌표로 판정한다
     if (!timer) return;
-    hits += 1; Sfx.hit();
-    if (hits >= CFG.NAP_SHADOWS) { end(true); return; }
-    move(); show();
+    const box = stage.firstChild.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width * 320, y = (e.clientY - box.top) / box.height * 190;
+    const i = spots.findIndex(([gx, gy]) => x >= gx - GHOST.pad && x <= gx + GHOST.w + GHOST.pad && y >= gy - GHOST.pad && y <= gy + GHOST.h + GHOST.pad);
+    if (found.has(i)) return;
+    if (i >= 0) {
+      found.add(i); Sfx.hit();
+      stage.querySelector(`[data-i="${i}"]`).classList.add("found");
+      if (found.size >= CFG.NAP_GHOSTS) { end(true); return; }
+    } else {
+      endAt -= CFG.NAP_WRONG_SEC * 1000; Sfx.miss();
+      const w = mk("span", "nap-wrong", `−${CFG.NAP_WRONG_SEC}초`);
+      w.style.left = x / 3.2 + "%"; w.style.top = y / 1.9 + "%";
+      stage.appendChild(w); setTimeout(() => w.remove(), 700);
+    }
+    tick();
   };
-  shadow.addEventListener("pointerdown", hit);                    // click 은 누르는 사이 도망가면 빗나간다
-  shadow.addEventListener("click", (e) => { if (e.detail === 0) hit(); });      // 키보드
-  shadow.addEventListener("keydown", (e) => { if (e.repeat) e.preventDefault(); });
   go.addEventListener("click", () => {
     G.napped = true;
+    stage.innerHTML = dreamSvg(spots);
     endAt = performance.now() + CFG.NAP_SEC * 1000;
-    stage.replaceChildren(shadow);
-    move(); show(); shadow.focus();
-    timer = setInterval(() => {
-      const now = performance.now();
-      if (now >= endAt) { end(false); return; }
-      if (now - movedAt >= CFG.NAP_MOVE_MS) move();
-      show();
-    }, 50);
+    timer = setInterval(tick, 100);
+    stage.addEventListener("pointerdown", press);
+    show();
   });
   m.onClose = () => { if (timer) end(false); };                   // 시작한 뒤 닫으면 악몽
   go.focus();

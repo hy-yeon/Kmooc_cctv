@@ -505,13 +505,17 @@ select.bsel.verdict.empty { background-color: rgba(255, 255, 255, .55); color: #
 .breath-res { text-align: center; font-weight: 800; font-size: 1.05rem; min-height: 1.4em; color: #fd6; }
 
 /* 쪽잠 미니게임 */
-.modal.nap-win { width: min(560px, 100%); }
-.nap-stage { position: relative; height: 280px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #3a2a5c, #120e20); border: 4px solid #14161b; touch-action: manipulation; }
+.modal.nap-win { width: min(760px, 100%); }
+.nap-stage { position: relative; aspect-ratio: 320 / 190; overflow: hidden; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #3a2a5c, #120e20); border: 4px solid #14161b; touch-action: manipulation; user-select: none; }
+.nap-stage svg { display: block; width: 100%; height: 100%; cursor: crosshair; }
 .nap-stage.good { background: #2f5f70; }
 .nap-stage.bad { background: #4a1420; }
 .nap-end { font-size: 2rem; font-weight: 800; color: #fff; }
-.nap-shadow { position: absolute; width: 60px; height: 68px; padding: 0; transform: translate(-50%, -50%); border: 0; background: linear-gradient(#ff5a5a, #ff5a5a) 14px 22px / 9px 9px no-repeat, linear-gradient(#ff5a5a, #ff5a5a) 37px 22px / 9px 9px no-repeat, #07060c;
-  clip-path: polygon(20% 9%, 80% 9%, 80% 18%, 100% 18%, 100% 100%, 80% 100%, 80% 88%, 60% 88%, 60% 100%, 40% 100%, 40% 88%, 20% 88%, 20% 100%, 0 100%, 0 18%, 20% 18%); }
+.ghost .eye { fill: #3a2d5e; animation: ghost-eye 5s steps(1) infinite; animation-delay: inherit; }
+.ghost.found { fill: #cfc4ff; }
+.ghost.found .eye { fill: #14161b; animation: none; }
+@keyframes ghost-eye { 0% { fill: #ff4a4a; } 10%, 100% { fill: #3a2d5e; } }
+.nap-wrong { position: absolute; transform: translate(-50%, -50%); font-weight: 800; color: #ff7a7a; text-shadow: 2px 2px 0 #14161b; pointer-events: none; }
 
 /* 정산서 */
 .sum-stats { font-weight: 700; color: #cfe; }
@@ -557,7 +561,7 @@ canvas.px, img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
 .pin { background: #c0392b; box-shadow: inset -3px -3px 0 #7a1f17, inset 3px 3px 0 #ff8a8a; }
 
 /* 버튼 · 창: 각진 테두리 + 도트 그림자(입체감) */
-button:not(.book):not(.phone):not(.mug-btn):not(.task-card):not(.breath-circle):not(.nap-shadow) { box-shadow: inset -3px -3px 0 rgba(0, 0, 0, .35), inset 3px 3px 0 rgba(255, 255, 255, .14); }
+button:not(.book):not(.phone):not(.mug-btn):not(.task-card):not(.breath-circle) { box-shadow: inset -3px -3px 0 rgba(0, 0, 0, .35), inset 3px 3px 0 rgba(255, 255, 255, .14); }
 button:active:not(:disabled):not(.book):not(.phone):not(.mug-btn) { box-shadow: inset 3px 3px 0 rgba(0, 0, 0, .35); }
 .modal { border-width: 4px; box-shadow: 8px 8px 0 rgba(0, 0, 0, .45); }
 .task-card { box-shadow: 3px 3px 0 rgba(0, 0, 0, .45); }
