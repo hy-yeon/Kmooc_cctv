@@ -111,7 +111,7 @@ function tick() {
     spawn(G.pool.pop(), G.nextAt);
     G.nextAt += pick(CFG.GAPS);
   }
-  G.active.slice().forEach((ev) => { if (G.min >= ev.at + CFG.LIMIT) timeUp(ev); });   // 30분 지나면 놓침 (정답이 '아무것도 안 함'이면 성공)
+  G.active.slice().forEach((ev) => { if (G.min >= ev.at + CFG.LIMIT) miss(ev); });   // 30분 지나면 놓침
   if (G.over) return;
   if (G.min >= CFG.END) { finish(G.safety >= CFG.SAFE_GOAL); return; }
   renderClock();
@@ -150,12 +150,6 @@ function spawn(def, at) {
 }
 
 const titleOf = (ev) => (ev.status === "ring" ? "걸려 온 전화" : ev.def.title);
-
-// 30분이 다 지났다. '아무것도 하지 않는다'가 정답이고 조사까지 마친 사건이면 성공, 아니면 놓침
-function timeUp(ev) {
-  if (ev.def.answer === "nothing" && ev.status === "ready" && lensesFor(ev).length) resolve(ev, "nothing");
-  else miss(ev);
-}
 
 function miss(ev) {
   G.active = G.active.filter((x) => x !== ev);
@@ -441,7 +435,7 @@ function openCase(ev) {
 
   const step2 = mk("div", "case-step");
   step2.appendChild(mk("h3", "", "② 수칙에 맞는 행동"));
-  step2.appendChild(mk("p", "hint", "창을 닫고 책상 · 벽의 물건을 눌러요: 연필(기록) · 마이크(방송) · 전화기(신고) · 전등 스위치(불 끄기). 아무것도 하지 않으려면 누르지 않고 시간이 지나기를 기다려요."));
+  step2.appendChild(mk("p", "hint", "창을 닫고 책상 · 벽의 물건을 눌러요: 연필(기록) · 마이크(방송) · 전화기(신고) · 전등 스위치(불 끄기) · 경비 모자(아무것도 안 함)."));
   const rb = mk("button", "", "수칙 다시 읽기"); rb.type = "button";
   rb.addEventListener("click", () => openRules(() => { if (!G.over) openCase(ev); }));
   step2.appendChild(rb);
@@ -555,7 +549,7 @@ function openRules(onClose) {
 
 // ---- 근무 안내 (시작할 때 한 번): 그림 5장 ----
 const GUIDE = [
-  { title: "알림이 오면 CCTV를 본다", sub: "◀ ▶ 로 카메라를 바꾸고 이상한 것을 눌러요", svg: `
+  { title: "알림이 오면 CCTV를 본다", sub: "카메라를 바꿔 이상한 것을 누르고, 전화는 받아요", svg: `
     <rect x="22" y="8" width="116" height="74" rx="6" fill="#2b2f38" stroke="#14161b" stroke-width="3"/>
     <rect x="30" y="15" width="100" height="58" fill="#3d4740"/>
     <rect x="30" y="52" width="100" height="21" fill="#26302e"/>
@@ -565,17 +559,17 @@ const GUIDE = [
     <circle cx="36" cy="20" r="2.5" fill="#f55"/>
     <rect x="44" y="88" width="26" height="18" rx="3" fill="#2b2f38" stroke="#14161b" stroke-width="2"/><path d="M61 92 L53 97 L61 102 Z" fill="#fff"/>
     <rect x="90" y="88" width="26" height="18" rx="3" fill="#2b2f38" stroke="#14161b" stroke-width="2"/><path d="M99 92 L107 97 L99 102 Z" fill="#fff"/>` },
-  { title: "장부를 확인한다", sub: "전화 민원도 장부로 확인해요", svg: `
+  { title: "장부를 확인한다", sub: "게시판 메모를 눌러 출입표를 열어요", svg: `
     <rect x="18" y="22" width="22" height="72" rx="2" fill="#2f7f86" stroke="#14161b" stroke-width="2.5"/>
     <text x="29" y="44" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">출</text><text x="29" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">입</text><text x="29" y="68" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">표</text>
     <rect x="10" y="94" width="40" height="6" fill="#8a6a46"/>
     <path d="M84 30 L116 24 L148 30 L148 92 L116 86 L84 92 Z" fill="#efe6c8" stroke="#14161b" stroke-width="2.5"/><path d="M116 24 L116 86" stroke="#14161b" stroke-width="2"/>
     <path d="M90 42 H110 M90 52 H110 M90 62 H110 M90 72 H106 M122 42 H142 M122 52 H142 M122 62 H142 M122 72 H138" stroke="#8a7a55" stroke-width="3"/>
     <path d="M46 56 H80" stroke="#fd6" stroke-width="3"/><path d="M78 50 L84 56 L78 62" fill="none" stroke="#fd6" stroke-width="3"/>` },
-  { title: "빈칸을 채워 필터링한다", sub: "눌러서 골라 표를 줄여요", svg: `
+  { title: "눌러서 필터링한다", sub: "열과 값을 눌러 골라 표를 줄여요", svg: `
     <rect x="8" y="8" width="144" height="22" rx="4" fill="#15171f"/>
-    <rect x="14" y="12" width="56" height="14" rx="3" fill="#fd6"/><text x="38" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">동물</text><path d="M62 17 L66 17 L64 20 Z" fill="#15171f"/>
-    <rect x="76" y="12" width="48" height="14" rx="3" fill="#fd6"/><text x="96" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">햄스터</text><path d="M116 17 L120 17 L118 20 Z" fill="#15171f"/>
+    <rect x="14" y="12" width="56" height="14" rx="3" fill="#fd6"/><text x="38" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">동물</text>
+    <rect x="76" y="12" width="48" height="14" rx="3" fill="#fd6"/><text x="96" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">햄스터</text>
     <text x="138" y="23" text-anchor="middle" font-size="8" fill="#cfd">보기</text>
     <path d="M58 36 L102 36 L86 54 L86 66 L74 72 L74 54 Z" fill="#8fd" stroke="#14161b" stroke-width="2"/>
     <rect x="24" y="76" width="112" height="28" fill="#1e2230" stroke="#3a3e50" stroke-width="1.5"/>
@@ -584,12 +578,13 @@ const GUIDE = [
 ];
 
 GUIDE.push(
-  { title: "업무를 판단한다", sub: "수칙에 맞는 물건을 눌러요", svg: `
-      <rect x="14" y="10" width="132" height="90" rx="6" fill="#1e2230" stroke="#14161b" stroke-width="3"/>
-      <rect x="22" y="18" width="116" height="22" rx="3" fill="#efe6c8"/><path d="M28 26 H120 M28 33 H100" stroke="#8a7a55" stroke-width="2.5"/>
-      <rect x="22" y="52" width="36" height="38" rx="4" fill="#2f9e5f" stroke="#14161b" stroke-width="2"/><text x="40" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">기록</text>
-      <rect x="62" y="52" width="36" height="38" rx="4" fill="#cf3d3d" stroke="#14161b" stroke-width="2"/><text x="80" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">신고</text>
-      <rect x="102" y="52" width="36" height="38" rx="4" fill="#d9a520" stroke="#14161b" stroke-width="2"/><text x="120" y="76" text-anchor="middle" font-size="9" font-weight="800" fill="#14161b">방송</text>` },
+  { title: "수칙대로 행동한다", sub: "수칙 메모를 읽고 맞는 물건을 눌러요", svg: `
+      <rect x="6" y="8" width="148" height="22" rx="3" fill="#efe6c8"/><path d="M14 16 H146 M14 24 H120" stroke="#8a7a55" stroke-width="2.5"/>
+      <rect x="6" y="44" width="26" height="44" rx="3" fill="#2f9e5f" stroke="#14161b" stroke-width="2"/><text x="19" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">기록</text>
+      <rect x="35" y="44" width="26" height="44" rx="3" fill="#3b82f6" stroke="#14161b" stroke-width="2"/><text x="48" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">방송</text>
+      <rect x="64" y="44" width="26" height="44" rx="3" fill="#cf3d3d" stroke="#14161b" stroke-width="2"/><text x="77" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">신고</text>
+      <rect x="93" y="44" width="26" height="44" rx="3" fill="#d9a520" stroke="#14161b" stroke-width="2"/><text x="106" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#14161b">불</text>
+      <rect x="122" y="44" width="26" height="44" rx="3" fill="#6b7290" stroke="#14161b" stroke-width="2"/><text x="135" y="70" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fff">가만히</text>` },
   { title: "안전도 ↑ 피로도 ↓", sub: "졸리면 머그컵을 눌러 커피", svg: `
       <text x="10" y="22" font-size="10" font-weight="800" fill="#cfe">안전도</text>
       <rect x="50" y="13" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="14" width="70" height="9" rx="2" fill="#3fbf75"/>
@@ -615,7 +610,7 @@ function openGuide(onClose) {
     Pixel.replace(fig, 2.4);                                       // 도트 그림으로
   });
   m.body.appendChild(row);
-  m.body.appendChild(mk("p", "guide-note", `맞으면 안전도 +${CFG.RIGHT}, 틀리면 ${CFG.WRONG}, 30분 안에 처리 못 하면 ${CFG.MISS}. 01:00에 안전도 ${CFG.SAFE_GOAL} 이상이면 성공! 피로도가 100이 되거나 안전도가 0이 되면 바로 실패예요.`));
+  m.body.appendChild(mk("p", "guide-note", `맞는 행동이면 안전도 +${CFG.RIGHT}, 틀리면 ${CFG.WRONG}, 30분 안에 처리 못 하면 ${CFG.MISS}. 무엇이 정답이었는지는 근무가 끝난 뒤에 알려 줘요. 01:00에 안전도 ${CFG.SAFE_GOAL} 이상이면 성공! 피로도가 100이 되거나 안전도가 0이 되면 바로 실패예요.`));
   const a = mk("div", "check-actions end");
   const ok = mk("button", "primary big", "근무 시작 ▶"); ok.type = "button";
   ok.addEventListener("click", () => closeModal());
@@ -768,6 +763,7 @@ el.phone.addEventListener("click", () => {
 $("act-record").addEventListener("click", () => doAction("record"));
 $("act-broadcast").addEventListener("click", () => doAction("broadcast"));
 $("act-light").addEventListener("click", () => doAction("light"));
+$("act-nothing").addEventListener("click", () => doAction("nothing"));
 $("rules-note").addEventListener("click", () => { if (G && G.running && !G.over && !modal) { Sfx.open(); openRules(); } });
 el.mug.addEventListener("click", coffee);
 $("btn-start").addEventListener("click", begin);

@@ -339,7 +339,7 @@ const Inv = (() => {
     m.body.appendChild(wrap);
 
     const txt = (t) => mk("span", "lfix", t);
-    const colItems = asItems(table.columns);
+    const colItems = asItems(table.columns.filter((c) => c !== "출입시간"));       // 출입시간은 필터링 열에서 뺐다 (포스트잇에는 그대로 보인다)
     const pickCol = (current, onPick) => dropdown(colItems, current, "열 고르기", onPick, "col");
 
     const ordered = (col) => !!col && (isNum(col) || ORDERED.includes(col));

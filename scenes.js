@@ -215,6 +215,31 @@ const CctvView = (() => {
     return g;
   }
 
+  function fox() {
+    const g = new THREE.Group();
+    const fur = lambert(0xd9782f), white = lambert(0xf3ece0), dark = lambert(0x2a1d16);
+    const body = new THREE.Group(); g.add(body);
+    put(body, ball(0.36), fur, 0, 0.5, 0, 1, 1.15, 0.85);
+    put(body, ball(0.22), white, 0, 0.46, 0.2, 1, 1.1, 0.6);
+    const head = new THREE.Group(); head.position.set(0, 1.12, 0.05); body.add(head);
+    put(head, ball(0.28), fur, 0, 0, 0, 1.15, 0.9, 1);
+    put(head, box(0.16, 0.13, 0.22), white, 0, -0.08, 0.26);
+    put(head, box(0.06, 0.05, 0.05), basic(BLACK), 0, -0.03, 0.38);
+    put(head, cone(0.11, 0.32, 4), fur, -0.2, 0.32, 0);
+    put(head, cone(0.11, 0.32, 4), fur, 0.2, 0.32, 0);
+    eyes(head, 0.12, 0.06, 0.26, 0.04);
+    const tail = put(body, cone(0.2, 0.8, 5), fur, 0, 0.3, -0.5); tail.rotation.x = -2.0;
+    put(body, box(0.5, 0.38, 0.03), lambert(0xe8e4d8), 0, 0.62, 0.4);                    // 신문
+    const legs = [-1, 1].map((s) => {
+      const p = new THREE.Group(); p.position.set(s * 0.18, 0.22, 0); g.add(p);
+      put(p, box(0.14, 0.24, 0.18), dark, 0, -0.1, 0);
+      return p;
+    });
+    [-1, 1].forEach((s) => put(body, box(0.1, 0.36, 0.12), fur, s * 0.4, 0.62, 0.15));
+    g.userData = { body, head, legs, tail };
+    return g;
+  }
+
   function deer() {
     const g = new THREE.Group();
     const fur = lambert(0xa9713f), light = lambert(0xe9d6b4), horn = lambert(0xd8c9a0);
@@ -505,6 +530,16 @@ const CctvView = (() => {
     E05(root) {
       const c = capybara(); c.position.set(3.0, 0.55, 0.15); c.rotation.y = -0.25; c.scale.setScalar(1.15); root.add(c);
       return { targets: [c], update(t) { breathe(c, t * 0.5, 0.05); c.userData.head.rotation.z = -0.15 + Math.sin(t * 0.8) * 0.06; } };
+    },
+    // 1F 로비에서 신문을 읽는 낯선 여우 (출입표에 없는 동물)
+    E17(root) {
+      const f = fox(); f.position.set(1.2, 0, 0.4); f.rotation.y = -0.2; f.scale.setScalar(1.3); root.add(f);
+      return { targets: [f], update(t) { breathe(f, t * 0.5, 0.04); f.userData.head.rotation.z = Math.sin(t * 0.7) * 0.08; f.userData.tail.rotation.z = Math.sin(t * 1.5) * 0.25; } };
+    },
+    // 2F 복도에 가만히 서 있는 코코 (출입표와 일치)
+    E18(root) {
+      const g = gecko(); g.position.set(-0.6, 0, 0.6); g.rotation.y = 0.2; g.scale.setScalar(1.35); root.add(g);
+      return { targets: [g], update(t) { breathe(g, t, 0.02); g.userData.tail.rotation.z = Math.sin(t * 1.2) * 0.2; } };
     },
     // 2F 햄스터 10마리
     E06(root) {

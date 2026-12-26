@@ -52,6 +52,24 @@
           </div>
           <button id="rules-note" class="rules-note" type="button" aria-label="야간 경비 수칙 다시 읽기"><b>야간 경비 수칙</b><span>눌러서 다시 읽기</span></button>
           <button id="act-light" class="wall-switch" type="button" aria-label="불을 끈다 (전등 스위치)"><svg viewBox="0 0 48 72" role="presentation" aria-hidden="true"><rect x="2" y="2" width="44" height="68" rx="4" fill="#d8d2bf" stroke="#14161b" stroke-width="3"/><rect x="12" y="12" width="24" height="48" rx="3" fill="#8a8470" stroke="#14161b" stroke-width="2"/><rect x="14" y="14" width="20" height="21" rx="2" fill="#f2ecd6"/><circle cx="8" cy="8" r="2" fill="#6b6654"/><circle cx="40" cy="64" r="2" fill="#6b6654"/></svg><span>전등</span></button>
+          <button id="act-nothing" class="wall-switch wall-hat" type="button" aria-label="아무것도 하지 않는다 (경비 모자)"><svg viewBox="0 0 80 90" role="presentation" aria-hidden="true"><!-- 벽 걸이 못 -->
+<rect x="31" y="2" width="18" height="12" rx="2" fill="#5b3a22" stroke="#14161b" stroke-width="2"/><rect x="33" y="4" width="14" height="3" fill="#8a5a36"/>
+<!-- 벽에 비친 그림자 -->
+<path d="M13 66 Q9 28 44 22 Q79 28 75 66 Q81 86 44 90 Q8 86 13 66 Z" fill="rgba(0,0,0,.32)"/>
+<!-- 챙 (아래로 둥글게) -->
+<path d="M8 58 Q40 50 72 58 Q78 78 40 83 Q2 78 8 58 Z" fill="#1c2a4a" stroke="#14161b" stroke-width="3"/>
+<path d="M16 64 Q40 58 64 64 Q64 72 40 75 Q16 72 16 64 Z" fill="#2c3e66"/>
+<!-- 머리 부분 (둥근 지붕) -->
+<path d="M9 60 Q4 18 40 13 Q76 18 71 60 Q40 52 9 60 Z" fill="#2c3e66" stroke="#14161b" stroke-width="3"/>
+<path d="M12 56 Q10 26 34 16 Q20 30 22 56 Z" fill="#46609a"/>
+<path d="M62 20 Q72 32 68 56 L58 56 Q62 36 62 20 Z" fill="#1d2b4b"/>
+<!-- 솔기 + 꼭지 단추 + 통풍구 -->
+<g fill="none" stroke="#14161b" stroke-width="1.6" opacity=".8"><path d="M40 19 Q31 38 28 56"/><path d="M40 19 Q49 38 52 56"/><path d="M40 19 Q22 30 12 50"/><path d="M40 19 Q58 30 68 50"/></g>
+<circle cx="40" cy="19" r="3.6" fill="#46609a" stroke="#14161b" stroke-width="2"/>
+<circle cx="22" cy="38" r="1.8" fill="#14161b"/><circle cx="58" cy="38" r="1.8" fill="#14161b"/>
+<!-- 금색 배지 -->
+<path d="M40 38 L46 40 V47 Q46 51 40 54 Q34 51 34 47 V40 Z" fill="#f0c53c" stroke="#14161b" stroke-width="2"/>
+<path d="M40 41 L41.8 45 L46 45 L42.6 47.6 L44 51.5 L40 49 L36 51.5 L37.4 47.6 L34 45 L38.2 45 Z" fill="#a8801a"/></svg><span>아무것도 안 함</span></button>
           <svg class="frame" viewBox="0 0 120 150" role="img" aria-label="이달의 직원 액자 (장식)">
             <rect x="4" y="4" width="112" height="134" rx="4" fill="#5b3a22" stroke="#2b1d14" stroke-width="3" />
             <rect x="14" y="14" width="92" height="114" fill="#efe6c8" />
@@ -171,7 +189,7 @@
               <path d="M14 100 C2 100 2 94 8 92 C0 90 0 84 7 82 C-1 80 0 74 7 72 C0 70 1 64 8 63 C2 61 4 55 12 55 C6 53 10 47 20 47" fill="none" stroke="#16181d" stroke-width="3.5" />
               <path d="M14 100 C2 100 2 94 8 92 C0 90 0 84 7 82 C-1 80 0 74 7 72 C0 70 1 64 8 63 C2 61 4 55 12 55" fill="none" stroke="#4a4e58" stroke-width="1.2" />
             </svg>
-            <span class="phone-label">전화</span>
+            <span class="phone-label"><i class="pl-idle">신고</i><i class="pl-ring">받기</i></span>
           </button>
         </div>
       </div>

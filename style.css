@@ -687,3 +687,8 @@ button.pickchip:not(.thumb) .pc-name { font-size: .95rem; }
 .act-obj, .wall-switch { border: 0 !important; box-shadow: none !important; background: none !important; }
 
 .pencil-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; bottom: 10%; }
+.phone-label i { font-style: normal; }
+.phone-label .pl-ring, .phone.ringing .phone-label .pl-idle { display: none; }
+.phone.ringing .phone-label .pl-ring { display: inline; }
+
+.wall-hat svg { width: 70px; transform-origin: 50% 6%; transform: rotate(-2deg); }
