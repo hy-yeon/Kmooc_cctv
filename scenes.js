@@ -215,6 +215,26 @@ const CctvView = (() => {
     return g;
   }
 
+  function cat() {
+    const g = new THREE.Group();
+    const fur = lambert(0xe08a3c), light = lambert(0xf6d7a8), dk = lambert(0xb9652a), pink = lambert(0xe8a0a0);
+    const body = new THREE.Group(); g.add(body);
+    put(body, ball(0.34), fur, 0, 0.5, 0, 1, 1.15, 0.85);
+    put(body, ball(0.2), light, 0, 0.44, 0.2, 1, 1.1, 0.6);
+    [0.78, 0.6, 0.42].forEach((y) => put(body, box(0.5, 0.05, 0.02), dk, 0, y, 0.3));              // 줄무늬
+    const head = new THREE.Group(); head.position.set(0, 1.1, 0.05); body.add(head);
+    put(head, ball(0.27), fur, 0, 0, 0, 1.15, 0.95, 1);
+    put(head, cone(0.1, 0.22, 4), fur, -0.2, 0.3, 0); put(head, cone(0.1, 0.22, 4), fur, 0.2, 0.3, 0);
+    put(head, box(0.14, 0.1, 0.1), light, 0, -0.08, 0.24);
+    put(head, box(0.05, 0.04, 0.03), pink, 0, -0.03, 0.3);
+    [-1, 1].forEach((s) => { put(head, box(0.07, 0.07, 0.03), basic(0x9be564), s * 0.12, 0.06, 0.26); put(head, box(0.02, 0.07, 0.03), basic(BLACK), s * 0.12, 0.06, 0.28); });
+    const tail = put(body, box(0.09, 0.7, 0.09), fur, 0, 0.45, -0.38); tail.rotation.x = -0.7;
+    const legs = [-1, 1].map((s) => { const p = new THREE.Group(); p.position.set(s * 0.17, 0.22, 0); g.add(p); put(p, box(0.12, 0.26, 0.14), dk, 0, -0.1, 0); return p; });
+    [-1, 1].forEach((s) => put(body, box(0.09, 0.34, 0.1), fur, s * 0.36, 0.6, 0.12));
+    g.userData = { body, head, legs, tail };
+    return g;
+  }
+
   function fox() {
     const g = new THREE.Group();
     const fur = lambert(0xd9782f), white = lambert(0xf3ece0), dark = lambert(0x2a1d16);
@@ -505,6 +525,20 @@ const CctvView = (() => {
 
   // ---------- 사건 배우 ----------
   // 사건 id → (root, room) => { update(t, dt, a), targets: [...], scare: 다가가면 튀어나오는지, cleanup }
+  // 복도를 좌우로 오가며 서성이는 동물 (scale, 시작 오프셋, 속도)
+  function wanderer(root, m, scale, phase, speed) {
+    m.scale.setScalar(scale); root.add(m);
+    return {
+      targets: [m],
+      update(t) {
+        const w = t * speed + phase * 6, x = -1 + Math.sin(w) * 3.2;
+        m.position.set(x, Math.abs(Math.sin(t * 8)) * 0.03, 0.7); m.rotation.y = Math.cos(w) > 0 ? Math.PI / 2 : -Math.PI / 2;
+        if (m.userData.legs) { const s = Math.sin(t * 6); m.userData.legs[0].rotation.x = s * 0.45; m.userData.legs[1].rotation.x = -s * 0.45; }
+        if (m.userData.body) breathe(m, t, 0.03);
+      },
+    };
+  }
+
   const ease = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
   const ACTORS = {
     // B1 의문의 그림자: 선반 사이에 서서 깜빡인다. 보고 있으면 갑자기 덮쳐 온다
@@ -536,32 +570,58 @@ const CctvView = (() => {
       const f = fox(); f.position.set(1.2, 0, 0.4); f.rotation.y = -0.2; f.scale.setScalar(1.3); root.add(f);
       return { targets: [f], update(t) { breathe(f, t * 0.5, 0.04); f.userData.head.rotation.z = Math.sin(t * 0.7) * 0.08; f.userData.tail.rotation.z = Math.sin(t * 1.5) * 0.25; } };
     },
-    // 2F 복도에 가만히 서 있는 코코 (출입표와 일치)
-    E18(root) {
-      const g = gecko(); g.position.set(-0.6, 0, 0.6); g.rotation.y = 0.2; g.scale.setScalar(1.35); root.add(g);
-      return { targets: [g], update(t) { breathe(g, t, 0.02); g.userData.tail.rotation.z = Math.sin(t * 1.2) * 0.2; } };
-    },
-    // 2F 햄스터 10마리
-    E06(root) {
-      const tints = [0xd9a066, 0xe6c79a, 0xc68642], r = rand(11), list = [];
-      for (let i = 0; i < 10; i++) {
-        const h = hamster(tints[i % 3]); h.position.set(-7 + r() * 14, 0, -0.6 + r() * 2.4); h.scale.setScalar(1.5); root.add(h);
-        list.push({ h, vx: (r() > 0.5 ? 1 : -1) * (0.6 + r() * 0.9), vz: (r() - 0.5) * 0.8, phase: r() * 6 });
-      }
+    // 5F 관리사무소 앞 복도를 서성이는 나비 (전화를 받으면 화면에 나타난다)
+    E21(root) {
+      const c = cat(); c.scale.setScalar(1.3); root.add(c);
       return {
-        targets: list.map((o) => o.h),
-        update(t, dt) {
-          list.forEach((o) => {
-            const p = o.h.position;
-            p.x += o.vx * dt; p.z += o.vz * dt;
-            if (p.x < -7.5 || p.x > 7.5) { o.vx = -o.vx; p.x = Math.max(-7.5, Math.min(7.5, p.x)); }
-            if (p.z < -0.8 || p.z > 2) { o.vz = -o.vz; p.z = Math.max(-0.8, Math.min(2, p.z)); }
-            o.h.rotation.y = Math.atan2(o.vx, o.vz);
-            o.h.position.y = Math.abs(Math.sin(t * 9 + o.phase)) * 0.05;
-            breathe(o.h, t + o.phase, 0.05);
-          });
+        targets: [c],
+        update(t) {
+          const x = -1.5 + Math.sin(t * 0.45) * 1.6, right = Math.cos(t * 0.45) > 0;
+          c.position.set(x, 0, 0.6); c.rotation.y = right ? Math.PI / 2 : -Math.PI / 2;
+          const s = Math.sin(t * 6);
+          c.userData.legs[0].rotation.x = s * 0.5; c.userData.legs[1].rotation.x = -s * 0.5;
+          c.userData.tail.rotation.z = Math.sin(t * 1.6) * 0.3; breathe(c, t, 0.03);
         },
       };
+    },
+    // ---- 사건 E02~E31 중 새로 만든 것들 (동물 모델은 위의 것을 다시 쓴다) ----
+    // 2F 복도를 뛰어다니는 카피바라
+    E02(root) {
+      const c = capybara(); c.scale.setScalar(1.15); root.add(c);
+      return { targets: [c], update(t) { const k = Math.sin(t * 1.1); c.position.set(-1 + k * 4.5, Math.abs(Math.sin(t * 9)) * 0.1, 0.6); c.rotation.y = Math.cos(t * 1.1) > 0 ? 0 : Math.PI; breathe(c, t * 3, 0.05); } };
+    },
+    // B1 택배실을 돌아다니는 햄스터
+    E03(root) { return wanderer(root, hamster(), 1.7, 1.0, 0.7); },
+    // 4F 런닝머신 위에 서 있는 코코
+    E06(root) {
+      const g = gecko(); g.position.set(-5.4, 0.25, 0.3); g.scale.setScalar(1.2); root.add(g);
+      return { targets: [g], update(t) { breathe(g, t, 0.02); g.userData.tail.rotation.z = Math.sin(t * 1.3) * 0.2; } };
+    },
+    // 2F 복도를 걸어가는 햄스터
+    E08(root) { return wanderer(root, hamster(), 1.7, 0.6, 0.8); },
+    // 1F 정문으로 들어오는 고양이
+    E13(root) {
+      const c = cat(); c.scale.setScalar(1.3); root.add(c);
+      return { targets: [c], update(t) { const k = Math.min(1, (t % 8) / 5); c.position.set(-5.2 + k * 2.2, 0, 0.1 + k * 1.4); c.rotation.y = 0.5; const s = Math.sin(t * 6) * (k < 1 ? 1 : 0); c.userData.legs[0].rotation.x = s * 0.5; c.userData.legs[1].rotation.x = -s * 0.5; c.userData.tail.rotation.z = Math.sin(t * 1.6) * 0.3; breathe(c, t, 0.03); } };
+    },
+    // 2F 복도를 서성이는 낯선 여우
+    E16(root) { return wanderer(root, fox(), 1.3, 0.5, 0.45); },
+    // B1 택배실에 서 있는 낯선 코알라
+    E22(root) {
+      const k = koala(); k.position.set(-2.6, 0, 0.9); k.scale.setScalar(1.3); root.add(k);
+      return { targets: [k], update(t) { breathe(k, t, 0.03); k.rotation.y = Math.sin(t * 0.4) * 0.5; } };
+    },
+    // 2F 복도를 서성이는 햄스터 (기록은 다른 층)
+    E23(root) { return wanderer(root, hamster(), 1.7, 0.2, 0.6); },
+    // 4F 사우나 문 앞의 나비
+    E24(root) {
+      const g = cat(); g.position.set(2.6, 0, 0.8); g.scale.setScalar(1.3); g.rotation.y = -0.4; root.add(g);
+      return { targets: [g], update(t) { breathe(g, t, 0.03); g.userData.tail.rotation.z = Math.sin(t * 1.4) * 0.3; } };
+    },
+    // B1 택배실에 가만히 서 있는 카피바라 바라
+    E18(root) {
+      const c = capybara(); c.position.set(-3.4, 0, 0.9); c.scale.setScalar(1.15); root.add(c);
+      return { targets: [c], update(tm) { breathe(c, tm * 0.5, 0.05); c.userData.head.rotation.z = Math.sin(tm * 0.8) * 0.05; } };
     },
     // 2F 뒤로 걷는 게코도마뱀
     E07(root) {
@@ -578,19 +638,6 @@ const CctvView = (() => {
           g.userData.arms[0].rotation.x = -s * 0.4; g.userData.arms[1].rotation.x = s * 0.4;
           g.userData.body.rotation.x = -0.12;
           breathe(g, t, 0.02);
-        },
-      };
-    },
-    // 2F 204호 앞 네모난 고양이 (유리 어항 속)
-    E08(root) {
-      const c = cubeCat(); c.position.set(3.4, 0, 0.5); c.scale.setScalar(1.25); c.rotation.y = -0.35; root.add(c);
-      return {
-        targets: [c],
-        update(t) {
-          breathe(c, t, 0.025);
-          c.userData.tail.rotation.z = Math.sin(t * 1.6) * 0.5;
-          const blink = (t % 3.4) > 3.25 ? 0.1 : 1;
-          c.userData.lids.forEach((e) => { e.scale.y = blink; });
         },
       };
     },
@@ -647,21 +694,6 @@ const CctvView = (() => {
         },
       };
     },
-    // 4F 혼자 돌아가는 런닝머신 + 바닥의 수건
-    E13(root) {
-      const tm = rooms["4F"].treadmill;
-      const towel = put(root, box(0.6, 0.03, 0.4), lambert(0xe8e4d8), -4.2, 0.03, 1.4);
-      towel.rotation.y = 0.5;
-      return {
-        targets: [tm.group, towel],
-        update(t) {
-          tm.belt.offset.y = -(t * 2.2) % 1;
-          tm.group.rotation.z = Math.sin(t * 30) * 0.004;
-          tm.panel.material.color.setRGB(0.1, 0.6 + 0.3 * Math.sin(t * 4), 0.3);
-        },
-        cleanup() { tm.belt.offset.y = 0; tm.group.rotation.z = 0; tm.panel.material.color.set(0x0a140e); },
-      };
-    },
     // 5F 관리사무소 문을 두드리는 사슴. 보고 있으면 휙 돌아 카메라로 다가온다
     E14(root) {
       const d = deer(); d.position.set(0.8, 0, 0.5); d.rotation.y = Math.PI; d.scale.setScalar(1.2); root.add(d);
@@ -684,6 +716,8 @@ const CctvView = (() => {
       };
     },
   };
+  ACTORS.E25 = ACTORS.E01;      // 5층 그림자도 같은 모습
+  ACTORS.E20 = ACTORS.E01;      // 전화로 들은 3층 그림자도 화면에 보인다
   ACTORS.E19 = ACTORS.E01;      // 3층 그림자도 B1 그림자와 같은 모습 (shortcut: 3F 시점에서 위치가 어색하면 따로 만들 것)
 
   // ---------- 준비 / 구역 전환 / 루프 ----------

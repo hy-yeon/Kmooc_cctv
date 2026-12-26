@@ -44,7 +44,7 @@ const ENTRY_BASE = [
   ["11-29 18:05", "B1 택배실",       "On",  3, "메메"],
   ["11-29 20:40", "B1 택배실",       "On",  2, "나비"],
   ["11-29 22:00", "2F 복도",         "Off", 1, "코코"],
-  ["11-29 22:30", "1F 로비",         "On",  2, "바라"],
+  ["11-29 22:30", "B1 택배실",       "On",  2, "바라"],
   ["11-30 07:30", "1F 정문(나감)",   "Off", 3, "하양"],
   ["11-30 08:00", "1F 정문(나감)",   "Off", 2, "나비"],
   ["11-30 09:20", "1F 정문(나감)",   "Off", 2, "메메"],
@@ -106,7 +106,7 @@ const Ledger = (() => {
 
   // 사건이 뜬 순간(min)에 그 사건의 단서 기록을 붙인다. dt = 사건 기준 몇 분 전(음수)
   function addEventRows(ev, min) {
-    (ev.entry || []).forEach((e) => TABLES[0].rows.push(entryRow(stamp(min + e.dt), e.위치, e.빛감지, e.소리, e.who, e.호수, e.동물)));
+    (ev.entry || []).forEach((e) => TABLES[0].rows.push(entryRow(e.time || stamp(min + e.dt), e.위치, e.빛감지, e.소리, e.who, e.호수, e.동물)));
     sort();
   }
 

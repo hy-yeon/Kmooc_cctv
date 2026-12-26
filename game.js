@@ -13,15 +13,15 @@ const CFG = {
   MS_PER_MIN: 4000 / SPEED,     // 실제 4초 = 게임 1분
   END: 180,                     // 22:00 + 180분 = 01:00
   SPAWN_LAST: 150,              // 00:30 뒤에는 새 사건이 없다 (30분 안에 처리할 수 있도록)
-  GAPS: [15, 30],               // 다음 사건까지 (무작위)
+  GAPS: [7, 10],                // 다음 사건까지 (무작위)
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 20, WRONG: -10, MISS: -10,
   FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 30, BLUR_AT: 70,
-  COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 3, BREATHS: 5,
+  COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 1, BREATHS: 5,
   NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
   NAP_SOME: 50,                 // 선잠: 악령을 일부만 찾으면 피로도 -50 (모두 찾으면 0)
   NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽(하나도 못 찾음): 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
-  NAP_GHOSTS: 2, NAP_SEC: 60, NAP_WRONG_SEC: 3,     // 60초 안에 악령 2마리, 엉뚱한 곳을 누르면 3초 줄어든다
+  NAP_GHOSTS: 2, NAP_SEC: 45, NAP_WRONG_SEC: 3,     // 45초 안에 악령 2마리, 엉뚱한 곳을 누르면 3초 줄어든다
 };
 
 // ---- 상태 -------------------------------------------------
@@ -388,6 +388,7 @@ function answerPhone(ev) {
   if (!ev) { Sfx.click(); toast("조용하다… 전화가 오지 않았어요."); return; }
   ev.status = "ready";
   ev.readyAt = G.min;
+  CctvView.addActor(ev.def.id, ev.def.cam);                    // 전화로 들은 대상이 CCTV에 보이는 사건 (그림이 없으면 아무 일 없음)
   stopRingIfIdle();
   Sfx.open();
   renderBoard();
