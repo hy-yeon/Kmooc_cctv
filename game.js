@@ -19,8 +19,9 @@ const CFG = {
   FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 30, BLUR_AT: 70,
   COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 3, BREATHS: 5,
   NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
-  NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽: 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
-  NAP_GHOSTS: 5, NAP_SEC: 60, NAP_WRONG_SEC: 3,     // 60초 안에 유령 5마리, 엉뚱한 곳을 누르면 3초 줄어든다
+  NAP_SOME: 50,                 // 선잠: 악령을 일부만 찾으면 피로도 -50 (모두 찾으면 0)
+  NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽(하나도 못 찾음): 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
+  NAP_GHOSTS: 2, NAP_SEC: 60, NAP_WRONG_SEC: 3,     // 60초 안에 악령 2마리, 엉뚱한 곳을 누르면 3초 줄어든다
 };
 
 // ---- 상태 -------------------------------------------------
@@ -654,7 +655,7 @@ function nap() {
     : G.min > CFG.NAP_LAST ? "퇴근이 얼마 남지 않았어요. 지금 자면 안 돼요." : "";
   if (no) { Sfx.click(); toast(no); return; }
   const m = openModal({ title: "몰래 쪽잠 · 숨은 악령 찾기", cls: "nap-win", pause: true });
-  m.body.appendChild(mk("p", "hint", `그림을 끌어서 움직이며 유령들 사이에 숨은 악령 ${CFG.NAP_GHOSTS}마리를 ${CFG.NAP_SEC}초 안에 찾아 누르세요. 생김새는 아래 악령 목록에 있어요. 틀리면 ${CFG.NAP_WRONG_SEC}초가 줄어요. 성공하면 피로도 0, 실패하면 +${CFG.NAP_BAD}. 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
+  m.body.appendChild(mk("p", "hint", `그림을 끌어서 움직이며 유령들 사이에 숨은 악령 ${CFG.NAP_GHOSTS}마리를 ${CFG.NAP_SEC}초 안에 찾아 누르세요. 생김새는 아래 악령 목록에 있어요. 틀리면 ${CFG.NAP_WRONG_SEC}초가 줄어요. 모두 찾으면 피로도 0, 일부만 찾으면 −${CFG.NAP_SOME}, 하나도 못 찾으면 +${CFG.NAP_BAD}. 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
   const stage = mk("div", "nap-stage");
   const go = mk("button", "primary big", "잠들기 ▶"); go.type = "button";
   const list = mk("ul", "nap-list");
@@ -664,20 +665,21 @@ function nap() {
   const found = new Set();
   let goals = [], endAt = 0, timer = null, drag = null, dragged = false;
   const show = () => { res.textContent = `찾은 악령 ${found.size} / ${CFG.NAP_GHOSTS} · ${Math.max(0, Math.ceil((endAt - performance.now()) / 1000))}초`; };
-  const end = (good) => {
+  const end = () => {
     clearInterval(timer); timer = null;
-    const msg = wakeUp(good);
+    const good = found.size > 0, all = found.size >= CFG.NAP_GHOSTS;
+    const msg = wakeUp(all, good);
     toast(msg, good ? "good" : "tired");
     if (modal !== m) return;                                      // 도중에 창을 닫았다
     stage.className = "nap-stage " + (good ? "good" : "bad");
-    stage.replaceChildren(mk("p", "nap-end", good ? "꿀잠!" : "악몽…"));
+    stage.replaceChildren(mk("p", "nap-end", all ? "꿀잠!" : good ? "선잠" : "악몽…"));
     res.textContent = msg;
     const a = mk("div", "check-actions end");
     const back = mk("button", "primary", "근무로 돌아가기 ▶"); back.type = "button";
     back.addEventListener("click", () => closeModal());
     a.appendChild(back); m.body.appendChild(a); back.focus();
   };
-  const tick = () => { if (performance.now() >= endAt) end(false); else show(); };
+  const tick = () => { if (performance.now() >= endAt) end(); else show(); };
   // 끌어서 이동: 손가락은 브라우저 스크롤이 해 주므로 마우스만 직접 한다
   stage.addEventListener("pointerdown", (e) => { dragged = false; drag = timer && e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop } : null; });
   stage.addEventListener("pointermove", (e) => {
@@ -697,7 +699,7 @@ function nap() {
       found.add(i); Sfx.hit();
       svg.insertAdjacentHTML("beforeend", `<rect x="${goals[i].x - 4}" y="${goals[i].y - 11}" width="33" height="32" fill="none" stroke="#fd6" stroke-width="2"/>`);
       list.children[i].classList.add("found");
-      if (found.size >= goals.length) { end(true); return; }
+      if (found.size >= goals.length) { end(); return; }
     } else {
       endAt -= CFG.NAP_WRONG_SEC * 1000; Sfx.miss();
       const w = mk("span", "nap-wrong", `−${CFG.NAP_WRONG_SEC}초`);
@@ -725,12 +727,12 @@ function nap() {
     timer = setInterval(tick, 100);
     show();
   });
-  m.onClose = () => { if (timer) end(false); };                   // 시작한 뒤 닫으면 악몽
+  m.onClose = () => { if (timer) end(); };                        // 시작한 뒤 닫으면 그때까지 찾은 만큼만
   go.focus();
 }
 
 // 30분이 지난 것으로 하고 결과를 적용한다. 돌려주는 값 = 결과 문장
-function wakeUp(good) {
+function wakeUp(all, good) {
   G.min += CFG.NAP_MIN;
   G.fatTicks = Math.floor(G.min / CFG.FAT_EVERY);                  // 자는 동안은 피로도가 쌓이지 않는다
   if (G.nextAt < G.min) {                                         // 자는 사이 터질 사건은 깨자마자
@@ -738,10 +740,12 @@ function wakeUp(good) {
     if (G.pool.length) firstNotSleepy(G.pool);                    // 악몽 직후 졸음(+30)이면 바로 끝나 버린다
   }
   const before = G.fatigue;
-  changeFatigue(good ? -before : Math.max(0, Math.min(CFG.NAP_BAD_MAX, before + CFG.NAP_BAD) - before));
+  changeFatigue(all ? -before : good ? -CFG.NAP_SOME : Math.max(0, Math.min(CFG.NAP_BAD_MAX, before + CFG.NAP_BAD) - before));
   if (good) Sfx.correct(); else { Sfx.wrong(); glitch(0.8, 500); }
   renderClock();
-  return good ? `꿀잠을 잤어요! 피로도 0 · ${clockText(G.min)}` : `악몽을 꿨어요… 피로도 +${G.fatigue - before} · ${clockText(G.min)}`;
+  const t = clockText(G.min);
+  if (all) return `꿀잠을 잤어요! 피로도 0 · ${t}`;
+  return good ? `선잠을 잤어요. 피로도 −${before - G.fatigue} · ${t}` : `악몽을 꿨어요… 피로도 +${G.fatigue - before} · ${t}`;
 }
 
 // ---- 아파트 수칙 -------------------------------------------
