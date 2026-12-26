@@ -237,6 +237,15 @@ const Inv = (() => {
     entry: { main: "출입시간", rest: ["위치", "빛감지", "소리"] },
     delivery: { main: "제품", rest: ["배달도착날짜", "배달주문날짜"] },
   };
+  // 눌러서 필터링하는 요소 (마우스 · 키보드 모두)
+  function clickable(node, title, fn) {
+    node.classList.add("pick");
+    node.title = title;
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.addEventListener("click", fn);
+    node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } });
+  }
   // 같은 주민(who)의 줄끼리 한 페이지로. 미등록은 호수별로 한 페이지. 순서는 주민 명부 순, 미등록은 맨 뒤
   function pagesOf(rows) {
     const map = new Map();
@@ -250,16 +259,21 @@ const Inv = (() => {
   }
 
   // taken: 코르크 보드로 떼어 간 줄(id). 그 자리에는 점선 자국만 남는다
-  function pageEl(table, pg, no, taken) {
+  function pageEl(table, pg, no, taken, pick) {
     const spec = POSTIT[table.key];
-    const page = mk("article", "book-page" + (pg.who ? "" : " unknown"));
+    const dim = taken && taken.size && !pg.rows.some((r) => taken.has(r.id));      // 필터에 맞는 줄이 없는 페이지는 흐리게
+    const page = mk("article", "book-page" + (pg.who ? "" : " unknown") + (dim ? " dim" : ""));
     const head = mk("div", "page-head");
     const photo = mk("div", "id-photo");
     photo.innerHTML = portraitPx(pg.first.동물);
+    const byCol = !isNull(pg.first.동물) || isNull(pg.first.호수) ? "동물" : "호수";       // 사진을 누르면: 동물 (동물 정보가 없으면 호수) 로 거르기
+    clickable(photo, `눌러서 ${byCol}이(가) ${isNull(pg.first[byCol]) ? "비어 있는" : pg.first[byCol] + "인"} 기록만 보기`, () => pick(byCol, pg.first[byCol]));
     const info = mk("dl", "page-info");
     table.columns.filter((c) => c !== spec.main && !spec.rest.includes(c)).forEach((c) => {
       const v = pg.first[c];
-      info.append(mk("dt", "", c), mk("dd", isNull(v) ? "na" : "", fmt(v)));
+      const dd = mk("dd", isNull(v) ? "na" : "", fmt(v));
+      if (c === "호수" || c === "동물") clickable(dd, `눌러서 ${c}이(가) ${isNull(v) ? "비어 있는" : v + "인"} 기록만 보기`, () => pick(c, v));
+      info.append(mk("dt", "", c), dd);
     });
     head.append(photo, info);
     const board = mk("div", "postits");
@@ -342,6 +356,16 @@ const Inv = (() => {
     wrap.append(lensBox, bar, main, advancedPanel(table, () => lensCode(table, L)));
     m.body.appendChild(wrap);
 
+    // 책의 사진 · 호수 · 동물을 누르면 그 값으로 '같은 내용만 보기'를 바로 건다
+    const pick = (col, val) => {
+      logNow();
+      if (L.type !== "cmp") { L.type = "cmp"; L.col = null; L.vals = [null, null, null]; }
+      L.conds = [{ col, op: "eq", val: isNull(val) ? NULL : val }];
+      L.join = "and";
+      Sfx.click();
+      render(true);
+    };
+
     const txt = (t) => mk("span", "lfix", t);
     const colItems = asItems(table.columns);
     const pickCol = (current, onPick) => dropdown(colItems, current, "열 고르기", onPick, "col");
@@ -417,7 +441,7 @@ const Inv = (() => {
       box.innerHTML = "";
       const last = Math.max(0, Math.ceil(pages.length / 2) - 1);
       spread = Math.min(spread, last);
-      pages.slice(spread * 2, spread * 2 + 2).forEach((pg, i) => box.appendChild(pageEl(table, pg, spread * 2 + i + 1, taken)));
+      pages.slice(spread * 2, spread * 2 + 2).forEach((pg, i) => box.appendChild(pageEl(table, pg, spread * 2 + i + 1, taken, pick)));
       pageNo.textContent = `${spread * 2 + 1}–${Math.min(pages.length, spread * 2 + 2)} / ${pages.length}쪽`;
       prev.disabled = spread === 0;
       next.disabled = spread >= last;
@@ -433,7 +457,7 @@ const Inv = (() => {
       if (res.kind === "rows" && res.idle) {
         count.textContent = `전체 ${res.rows.length}줄 · ${pages.length}쪽`;
         corkHead.textContent = "떼어 붙인 포스트잇";
-        corkList.appendChild(mk("p", "cork-empty", "위 문장의 빈칸을 채우면, 조건에 맞는 포스트잇만 책에서 떼어 여기에 붙어요."));
+        corkList.appendChild(mk("p", "cork-empty", "위 문장의 빈칸을 채우거나, 책의 동물 사진 · 호수를 눌러 보세요.\n조건에 맞는 포스트잇만 책에서 떼어 여기에 붙어요."));
       } else if (res.kind === "rows") {
         res.rows.forEach((r) => taken.add(r.id));
         count.textContent = `${table.rows.length}줄 → ${res.rows.length}줄`;

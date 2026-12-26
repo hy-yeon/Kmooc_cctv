@@ -37,14 +37,11 @@ const RULES = [
   "졸리면 커피. 01:00까지 안전도 60 이상을 지킨다.",
 ];
 
-// 필터링 틀 (처음부터 모두 쓸 수 있다)
+// 필터링 틀 (처음부터 모두 쓸 수 있다) — 3개만 남겼다
 const LENS_TYPES = [
   { id: "cmp",    tab: "같은/다른 내용 보기" },
   { id: "unique", tab: "어떤 값들이 있나" },
   { id: "null",   tab: "빈 칸 찾기" },
-  { id: "isin",   tab: "목록 중 하나" },
-  { id: "group",  tab: "묶어서 세기" },
-  { id: "stat",   tab: "가장 큰/작은 값" },
 ];
 
 const EVENT_LIST = [

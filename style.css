@@ -630,3 +630,9 @@ body { image-rendering: pixelated; }
 .desk-top .mouse { right: 21%; }
 .desk-top .keyboard { margin-right: 12%; }
 .px-text span { position: absolute; white-space: nowrap; line-height: 1; }
+
+/* 책 페이지: 눌러서 필터링 · 필터에 안 맞는 페이지는 흐리게 */
+.pick { cursor: pointer; }
+.pick:hover, .pick:focus-visible { outline: 3px solid #e5484d; outline-offset: 2px; }
+dd.pick { text-decoration: underline dotted; text-underline-offset: 3px; }
+.book-page.dim { opacity: .38; }
