@@ -20,7 +20,7 @@ const CFG = {
   COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 3, BREATHS: 5,
   NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
   NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽: 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
-  NAP_GHOSTS: 5, NAP_SEC: 30, NAP_WRONG_SEC: 3,     // 30초 안에 유령 5마리, 엉뚱한 곳을 누르면 3초 줄어든다
+  NAP_GHOSTS: 5, NAP_SEC: 60, NAP_WRONG_SEC: 3,     // 60초 안에 유령 5마리, 엉뚱한 곳을 누르면 3초 줄어든다
 };
 
 // ---- 상태 -------------------------------------------------
@@ -536,44 +536,115 @@ function coffee() {
   circle.focus();
 }
 
-// ---- 쪽잠 미니게임: 꿈속 경비실에서 숨은 유령 찾기 (근무당 한 번) ----
-// 그림은 320×190 칸. 뒤(벽·어두운 틈) → 유령 → 앞(가구) 순서로 그려서 유령이 가구에 가려진다.
-const GHOST = { w: 16, h: 18, pad: 5 };                          // pad: 이만큼 빗나가도 맞은 것으로 친다 (휴대폰)
-const GHOST_SPOTS = [                                             // 숨을 수 있는 곳. 절반쯤 가려지되 눈 하나는 보여야 한다 [유령 왼쪽 위 칸, 몸 색 = 뒤 배경보다 조금 다르게, 그릴 높이 = 얇은 가구 아래로 발이 나오지 않게]
-  [34, 21, "#271d42", 13], [27, 82, "#1c1432"], [62, 120, "#1c1432"], [103, 22, "#271d42"], [165, 52, "#151b42", 14], [187, 90, "#271d42"],
-  [208, 28, "#271d42", 12], [276, 72, "#111829", 12], [152, 136, "#1a132e"], [228, 147, "#1a132e"], [292, 102, "#271d42"], [64, 160, "#1a1330"],
+// ---- 쪽잠 미니게임: 꿈속에 가득한 유령 가운데 목록에 나온 유령만 찾기 (근무당 한 번) ----
+// 그림은 DREAM.w × DREAM.h 칸이고 화면보다 커서 끌어서 본다. 자리와 생김새는 잘 때마다 새로 뽑는다.
+const DREAM = { w: 480, h: 320, pad: 2 };
+// 찾을 유령 후보. 저마다 그림에 딱 한 마리만 있다 (나머지 유령은 DECOYS 에서만 뽑으므로 겹치지 않는다)
+const GHOST_TARGETS = [
+  { name: "빨간 방울모자", hat: "night", hc: "#e5484d" }, { name: "노란 왕관", hat: "crown", hc: "#ffd84d" },
+  { name: "분홍 리본", hat: "bow", hc: "#ff8fc0" },       { name: "초록 헤드폰", hat: "phones", hc: "#4fd08a" },
+  { name: "파란 우산", hold: "umbrella", oc: "#4f9dff" }, { name: "빨간 풍선", hold: "balloon", oc: "#e5484d" },
+  { name: "초록 책", hold: "book", oc: "#4fd08a" },       { name: "노란 열쇠", hold: "key", oc: "#ffd84d" },
+  { name: "켜진 촛불", hold: "candle", oc: "#ffb347" },   { name: "초록 목도리", scarf: "#4fd08a" },
+  { name: "동그란 안경", eyes: "glasses" }, { name: "눈이 하나", eyes: "one" }, { name: "울고 있음", eyes: "cry" },
 ];
-function dreamSvg(spots) {
-  const r = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
-  const row = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
-  const books = (x, y, list) => list.map(([dx, w, h, c]) => r(x + dx, y - h, w, h, c) + r(x + dx, y - h + 3, w, 2, "#1b1430")).join("");
-  const back = r(0, 0, 320, 190, "#2b2148") + row(20, (i) => r(i * 16, 0, 2, 142, "#33285a"))
-    + r(0, 142, 320, 48, "#1e1736") + row(6, (i) => r(0, 142 + i * 9, 320, 1, "#2a2049")) + r(0, 138, 320, 4, "#3d2f66")
-    + r(10, 36, 68, 106, "#171029")                               // 책장 속
-    + r(126, 16, 48, 48, "#18204a") + r(156, 20, 12, 12, "#d8d2f0") + r(152, 20, 6, 8, "#18204a") + r(132, 24, 2, 2, "#a9a2d8") + r(142, 20, 2, 2, "#a9a2d8")
-    + r(202, 42, 40, 30, "#141c30") + r(250, 48, 44, 34, "#141c30")   // 모니터 화면
-    + row(7, (i) => r(202, 44 + i * 4, 40, 1, "#1b2740")) + row(8, (i) => r(250, 50 + i * 4, 44, 1, "#1b2740"))
-    + r(112, 122, 136, 48, "#150f26");                            // 책상 밑
-  const ghosts = spots.map(([x, y, c, h], i) => `<svg x="${x}" y="${y}" width="${GHOST.w}" height="${h || GHOST.h}" fill="${c}" class="ghost" style="animation-delay:-${(Math.random() * 10).toFixed(1)}s" data-i="${i}">
-      <path d="M3 1H5V0H11V1H13V4H16V18H13V16H10V18H6V16H3V18H0V4H3Z"/><rect class="eye" x="3" y="6" width="3" height="3"/><rect class="eye" x="10" y="6" width="3" height="3"/></svg>`).join("");
-  const front = r(6, 32, 76, 5, "#5a3f6e") + r(6, 32, 5, 112, "#4a3360") + r(77, 32, 5, 112, "#4a3360")      // 책장
-    + [66, 100, 138].map((y) => r(6, y, 76, 4, "#5a3f6e")).join("")
-    + books(12, 66, [[0, 7, 22, "#7a3f5c"], [8, 6, 25, "#3f5a7a"], [15, 8, 20, "#6a5a3f"], [34, 6, 24, "#3f7a6a"], [41, 9, 21, "#7a3f5c"], [51, 6, 25, "#54407a"], [58, 6, 19, "#3f5a7a"]])
-    + books(12, 100, [[0, 5, 14, "#6a5a3f"], [22, 7, 24, "#54407a"], [30, 6, 21, "#7a3f5c"], [37, 8, 25, "#3f5a7a"], [46, 6, 18, "#3f7a6a"], [53, 9, 23, "#6a5a3f"]])
-    + books(12, 138, [[0, 8, 25, "#3f5a7a"], [9, 6, 22, "#7a3f5c"], [16, 7, 26, "#3f7a6a"], [24, 8, 20, "#54407a"], [33, 4, 24, "#6a5a3f"], [58, 7, 22, "#7a3f5c"]])
-    + r(122, 12, 56, 4, "#5a3f6e") + r(122, 64, 56, 5, "#5a3f6e") + r(122, 12, 4, 56, "#5a3f6e") + r(174, 12, 4, 56, "#5a3f6e") + r(149, 16, 3, 48, "#5a3f6e")   // 창틀
-    + r(110, 8, 14, 74, "#573064") + r(113, 8, 2, 74, "#6d3d7c") + r(119, 8, 2, 74, "#6d3d7c") + r(176, 8, 14, 74, "#573064") + r(179, 8, 2, 74, "#6d3d7c") + r(185, 8, 2, 74, "#6d3d7c") + r(106, 5, 88, 4, "#7a5a8e")   // 커튼
-    + [[198, 38, 48, 38, 40, 30], [246, 44, 52, 42, 44, 34]].map(([x, y, w, h, sw, sh]) => `<path fill-rule="evenodd" fill="#4b4a6b" d="M${x} ${y}h${w}v${h}h-${w}zM${x + 4} ${y + 4}v${sh}h${sw}v-${sh}z"/>` + r(x + w - 8, y + h - 3, 3, 2, "#c0475a")).join("")   // 모니터 틀
-    + r(216, 76, 12, 6, "#3a3957") + r(266, 86, 12, 8, "#3a3957") + r(204, 82, 36, 4, "#3a3957")
-    + r(88, 40, 16, 20, "#5a3f6e") + r(90, 42, 12, 16, "#8a7fae") + r(94, 45, 4, 5, "#4a4270") + r(92, 51, 8, 7, "#4a4270")          // 액자
-    + r(100, 112, 160, 10, "#6a4a72") + r(100, 112, 160, 2, "#8a6394") + r(104, 122, 10, 52, "#4f3659") + r(246, 122, 10, 52, "#4f3659")   // 책상
-    + r(160, 122, 46, 34, "#5b3f66") + r(164, 126, 38, 11, "#6a4a72") + r(164, 141, 38, 11, "#6a4a72") + r(180, 130, 6, 2, "#c9b48a") + r(180, 145, 6, 2, "#c9b48a")
-    + r(120, 100, 10, 12, "#8f3a51") + r(130, 103, 3, 6, "#8f3a51") + r(138, 107, 40, 5, "#39365a") + row(9, (i) => r(140 + i * 4, 108, 3, 2, "#56527c"))
-    + r(186, 103, 22, 9, "#8a3550") + r(184, 100, 26, 4, "#a8425f")
-    + r(270, 112, 46, 66, "#4b4a6b") + r(270, 112, 46, 3, "#66648c") + [118, 138, 158].map((y) => r(274, y, 38, 16, "#57567a") + r(289, y + 6, 8, 2, "#25243c")).join("")   // 서류함
-    + r(14, 162, 44, 26, "#6b5170") + r(14, 162, 44, 4, "#86688c") + r(33, 162, 6, 26, "#8f7a78") + r(52, 170, 30, 18, "#5d4663") + r(52, 170, 30, 3, "#77597e")   // 상자
-    + r(226, 160, 18, 22, "#3d3a5c") + r(224, 157, 22, 4, "#56527c");                                          // 휴지통
-  return `<svg viewBox="0 0 320 190" shape-rendering="crispEdges" role="img" aria-label="꿈속 경비실. 유령 ${spots.length}마리가 숨어 있다">${back}${ghosts}${front}</svg>`;
+const DECOYS = {
+  hat: [["night", "#4f9dff"], ["night", "#4fd08a"], ["night", "#ffd84d"], ["party", "#ffd84d"], ["party", "#e5484d"], ["bow", "#4f9dff"], ["bow", "#e5484d"], ["phones", "#e5484d"], ["phones", "#4f9dff"]],
+  hold: [["umbrella", "#e5484d"], ["umbrella", "#ffd84d"], ["umbrella", "#4fd08a"], ["balloon", "#4f9dff"], ["balloon", "#4fd08a"], ["balloon", "#ffd84d"], ["book", "#e5484d"], ["book", "#4f9dff"], ["mug", "#ffd84d"], ["mug", "#e5484d"], ["candle", "#6b6488"]],
+  scarf: ["#e5484d", "#4f9dff", "#ffd84d"],
+  eyes: ["dot", "dot", "dot", "sleep", "shades", "wide"],
+};
+const px = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+
+function ghostSvg(g) {
+  const K = "#1a1330", c = g.hc, o = g.oc;
+  const eyes = {
+    dot: px(4, 6, 2, 3, K) + px(10, 6, 2, 3, K),
+    wide: px(3, 6, 3, 3, K) + px(10, 6, 3, 3, K),
+    sleep: px(3, 8, 4, 1, K) + px(9, 8, 4, 1, K),
+    shades: px(2, 6, 5, 3, K) + px(9, 6, 5, 3, K) + px(7, 6, 2, 1, K),
+    glasses: px(2, 5, 5, 5, K) + px(9, 5, 5, 5, K) + px(3, 6, 3, 3, "#fff") + px(10, 6, 3, 3, "#fff") + px(4, 7, 1, 1, K) + px(11, 7, 1, 1, K) + px(7, 6, 2, 1, K),
+    one: px(5, 5, 6, 5, "#fff") + px(7, 6, 3, 3, K),
+    cry: px(4, 6, 2, 2, K) + px(10, 6, 2, 2, K) + px(4, 8, 2, 6, "#7fd4ff") + px(10, 8, 2, 6, "#7fd4ff"),
+  }[g.eyes || "dot"];
+  const hat = {
+    night: px(3, -1, 10, 3, "#fff") + px(4, -4, 8, 3, c) + px(6, -7, 6, 3, c) + px(10, -8, 4, 3, c) + px(13, -7, 3, 3, "#fff"),
+    party: px(4, -2, 8, 3, c) + px(5, -5, 6, 3, c) + px(7, -8, 2, 3, c) + px(5, -4, 2, 1, "#fff") + px(9, -2, 2, 1, "#fff"),
+    crown: px(3, -2, 10, 3, c) + px(3, -6, 2, 4, c) + px(7, -7, 2, 5, c) + px(11, -6, 2, 4, c) + px(7, -1, 2, 1, "#e5484d"),
+    bow: px(2, -4, 4, 6, c) + px(10, -4, 4, 6, c) + px(6, -2, 4, 3, c) + px(7, -2, 2, 3, "#fff"),
+    phones: px(2, -2, 12, 2, c) + px(0, 0, 2, 4, c) + px(14, 0, 2, 4, c) + px(-1, 4, 3, 6, c) + px(14, 4, 3, 6, c),
+  }[g.hat] || "";
+  const hold = {
+    umbrella: px(19, -4, 1, 18, "#d8d2f0") + px(13, -5, 13, 3, o) + px(15, -7, 9, 2, o) + px(18, -8, 3, 1, o) + px(13, -2, 2, 1, o) + px(24, -2, 2, 1, o),
+    balloon: px(20, 2, 1, 11, "#d8d2f0") + px(17, -7, 7, 9, o) + px(18, -8, 5, 11, o) + px(18, -6, 2, 2, "#fff"),
+    book: px(15, 7, 9, 8, o) + px(17, 9, 5, 2, "#fff") + px(15, 14, 9, 1, "#fff"),
+    key: px(16, 6, 5, 5, o) + px(18, 8, 1, 1, K) + px(18, 11, 1, 6, o) + px(19, 13, 2, 1, o) + px(19, 15, 2, 1, o),
+    candle: px(17, 8, 4, 7, "#f3ead0") + px(18, 4, 2, 4, o) + (o === "#ffb347" ? px(18, 6, 2, 2, "#fff") : ""),
+    mug: px(16, 8, 6, 6, o) + px(22, 9, 2, 4, o) + px(17, 8, 4, 1, "#5a3a2a"),
+  }[g.hold] || "";
+  return `<path d="M3 1H5V0H11V1H13V4H16V18H13V16H10V18H6V16H3V18H0V4H3Z" fill="${g.c}" stroke="${K}" stroke-width="2" paint-order="stroke"/>${eyes}`
+    + (g.scarf ? px(0, 11, 16, 3, g.scarf) + px(10, 13, 3, 4, g.scarf) : "") + hat + hold;
+}
+
+// 가구: [너비, 높이, 그림]. 왼쪽 위가 (0, 0)
+const DREAM_PROPS = [
+  [36, 46, () => px(0, 0, 36, 46, "#4a3360") + [3, 17, 31].map((y) => px(3, y, 30, 12, "#171029") + [3, 7, 12, 16, 21, 25, 29].map((x) => px(x, y + pick([1, 2, 4]), 3, 11, pick(["#7a3f5c", "#3f5a7a", "#6a5a3f", "#3f7a6a", "#54407a"]))).join("")).join("")],
+  [34, 32, () => px(0, 0, 34, 24, "#4b4a6b") + px(3, 3, 28, 17, "#141c30") + [5, 9, 13, 17].map((y) => px(3, y, 28, 1, "#22304e")).join("") + px(28, 21, 3, 2, "#c0475a") + px(14, 24, 6, 5, "#3a3957") + px(7, 29, 20, 3, "#3a3957")],
+  [46, 24, () => px(0, 0, 4, 24, "#5a3f6e") + px(42, 6, 4, 18, "#5a3f6e") + px(4, 8, 38, 10, "#54619a") + px(5, 5, 11, 6, "#cfd6ec") + px(18, 8, 24, 3, "#7683bd") + px(4, 18, 38, 3, "#4a3360")],
+  [16, 38, () => px(3, 0, 10, 3, "#8a6394") + px(1, 3, 14, 8, "#8a6394") + px(4, 11, 8, 1, "#ffe9a8") + px(7, 11, 2, 24, "#4f3659") + px(3, 35, 10, 3, "#4f3659")],
+  [26, 34, () => px(0, 0, 26, 34, "#4b4a6b") + [3, 13, 23].map((y) => px(3, y, 20, 9, "#5d5c80") + px(10, y + 4, 6, 1, "#25243c")).join("")],
+  [30, 20, () => px(0, 2, 18, 18, "#6b5170") + px(0, 2, 18, 3, "#86688c") + px(7, 2, 3, 18, "#8f7a78") + px(16, 8, 14, 12, "#5d4663") + px(16, 8, 14, 2, "#77597e")],
+  [18, 44, () => px(1, 0, 16, 44, "#573a4c") + px(3, 3, 12, 12, "#d8cfae") + px(8, 5, 2, 5, "#1a1330") + px(8, 8, 5, 2, "#1a1330") + px(5, 19, 8, 18, "#24182e") + px(8, 19, 2, 11, "#a98a4a") + px(7, 29, 4, 4, "#a98a4a")],
+  [22, 30, () => px(6, 0, 10, 7, "#3f6b5c") + px(0, 5, 11, 8, "#355c50") + px(10, 7, 12, 8, "#4a7a68") + px(4, 12, 14, 6, "#3f6b5c") + px(5, 19, 12, 11, "#8a4a50") + px(4, 18, 14, 3, "#a35a60")],
+  [40, 16, () => px(6, 4, 28, 12, "#5a4f86") + px(0, 8, 40, 8, "#5a4f86") + px(12, 0, 14, 6, "#5a4f86") + px(12, 1, 10, 2, "#7468a5") + px(4, 9, 8, 2, "#7468a5")],
+];
+
+// 줄줄이 유령과 가구를 채우고, 덜 가려진 자리에 찾을 후보를 넣는다. 돌려주는 값 = { svg, goals }
+function makeDream() {
+  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const items = [];
+  for (let base = 28; base < DREAM.h + 10; base += 23) {
+    for (let x = rnd(-6, 6); x < DREAM.w - 18;) {
+      const y = base + rnd(-4, 4);
+      if (Math.random() < 0.2) {
+        const [w, h, draw] = pick(DREAM_PROPS);
+        items.push({ x, y: y - h, w, h, base: y, draw }); x += w + rnd(1, 5);
+      } else {
+        items.push({ x, y: y - 18, ghost: {}, base: y }); x += rnd(22, 30);
+      }
+    }
+  }
+  items.sort((a, b) => a.base - b.base);
+  const area = (i) => (i.ghost ? { x: i.x - 1, y: i.y - 8, w: 27, h: 26 } : i);     // 모자와 든 물건까지
+  const covered = (n) => {                                        // 앞에 그려지는 것들이 가리는 비율
+    const a = area(items[n]);
+    return items.slice(n + 1).reduce((s, o) => {
+      const b = area(o);
+      return s + Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    }, 0) / (a.w * a.h);
+  };
+  const inside = (i) => i.x >= 4 && i.x <= DREAM.w - 30 && i.y >= 10 && i.y <= DREAM.h - 20;
+  const free = shuffle(items.map((i, n) => [i, n]).filter(([i]) => i.ghost && inside(i)).map(([i, n]) => ({ i, cover: covered(n) }))).sort((a, b) => (a.cover > 0.2) - (b.cover > 0.2) || (a.cover > 0.2 ? a.cover - b.cover : 0)).map((f) => f.i);
+  const goals = [];
+  shuffle(GHOST_TARGETS.slice()).forEach((t, n) => {              // 앞의 NAP_GHOSTS 마리가 목록에 나온다. 서로 멀리 떨어뜨린다
+    const far = (d) => free.find((i) => !i.goal && goals.every((g) => Math.hypot(g.x - i.x, g.y - i.y) >= d));
+    const slot = (n < CFG.NAP_GHOSTS && (far(110) || far(70))) || free.find((i) => !i.goal);
+    slot.goal = true; slot.ghost = Object.assign({}, t);
+    if (n < CFG.NAP_GHOSTS) goals.push(slot);
+  });
+  items.filter((i) => i.ghost).forEach((i) => {
+    if (!i.goal) {
+      const g = i.ghost;
+      g.eyes = pick(DECOYS.eyes);
+      if (Math.random() < 0.4) [g.hat, g.hc] = pick(DECOYS.hat);
+      if (Math.random() < 0.4) [g.hold, g.oc] = pick(DECOYS.hold);
+      if (Math.random() < 0.15) g.scarf = pick(DECOYS.scarf);
+    }
+    i.ghost.c = pick(["#a79ed0", "#9288be", "#b9b1dc", "#8f97c4"]);
+  });
+  const sky = px(0, 0, DREAM.w, DREAM.h, "#2b2148") + Array.from({ length: 60 }, () => px(rnd(0, DREAM.w), rnd(0, DREAM.h), rnd(20, 70), rnd(4, 14), pick(["#33285a", "#251c40", "#30264f"]))).join("");
+  const svg = `<svg viewBox="0 0 ${DREAM.w} ${DREAM.h}" shape-rendering="crispEdges" role="img" aria-label="유령이 가득한 꿈속">${sky}${items.map((i) => `<g transform="translate(${i.x} ${i.y})">${i.ghost ? ghostSvg(i.ghost) : i.draw()}</g>`).join("")}</svg>`;
+  return { svg, goals };
 }
 
 function nap() {
@@ -582,23 +653,23 @@ function nap() {
     : G.active.length ? "처리할 사건이 남아 있어서 잘 수 없어요."
     : G.min > CFG.NAP_LAST ? "퇴근이 얼마 남지 않았어요. 지금 자면 안 돼요." : "";
   if (no) { Sfx.click(); toast(no); return; }
-  const m = openModal({ title: "몰래 쪽잠 · 숨은 유령 찾기", cls: "nap-win", pause: true });
-  m.body.appendChild(mk("p", "hint", `꿈속 경비실에 숨은 유령 ${CFG.NAP_GHOSTS}마리를 ${CFG.NAP_SEC}초 안에 찾아 누르세요. 가끔 빨간 눈이 깜빡여요. 엉뚱한 곳을 누르면 ${CFG.NAP_WRONG_SEC}초가 줄어요. 모두 찾으면 꿀잠(피로도 0), 못 찾으면 악몽(피로도 +${CFG.NAP_BAD}). 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
+  const m = openModal({ title: "몰래 쪽잠 · 숨은 악령 찾기", cls: "nap-win", pause: true });
+  m.body.appendChild(mk("p", "hint", `그림을 끌어서 움직이며 유령들 사이에 숨은 악령 ${CFG.NAP_GHOSTS}마리를 ${CFG.NAP_SEC}초 안에 찾아 누르세요. 생김새는 아래 악령 목록에 있어요. 틀리면 ${CFG.NAP_WRONG_SEC}초가 줄어요. 성공하면 피로도 0, 실패하면 +${CFG.NAP_BAD}. 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
   const stage = mk("div", "nap-stage");
   const go = mk("button", "primary big", "잠들기 ▶"); go.type = "button";
+  const list = mk("ul", "nap-list");
   const res = mk("p", "breath-res");
   stage.appendChild(go);
-  m.body.append(stage, res);
-  const spots = shuffle(GHOST_SPOTS.slice()).slice(0, CFG.NAP_GHOSTS);
+  m.body.append(stage, list, res);
   const found = new Set();
-  let endAt = 0, timer = null;
-  const show = () => { res.textContent = `찾은 유령 ${found.size} / ${CFG.NAP_GHOSTS} · ${Math.max(0, Math.ceil((endAt - performance.now()) / 1000))}초`; };
+  let goals = [], endAt = 0, timer = null, drag = null, dragged = false;
+  const show = () => { res.textContent = `찾은 악령 ${found.size} / ${CFG.NAP_GHOSTS} · ${Math.max(0, Math.ceil((endAt - performance.now()) / 1000))}초`; };
   const end = (good) => {
     clearInterval(timer); timer = null;
     const msg = wakeUp(good);
     toast(msg, good ? "good" : "tired");
     if (modal !== m) return;                                      // 도중에 창을 닫았다
-    stage.classList.add(good ? "good" : "bad");
+    stage.className = "nap-stage " + (good ? "good" : "bad");
     stage.replaceChildren(mk("p", "nap-end", good ? "꿀잠!" : "악몽…"));
     res.textContent = msg;
     const a = mk("div", "check-actions end");
@@ -607,30 +678,51 @@ function nap() {
     a.appendChild(back); m.body.appendChild(a); back.focus();
   };
   const tick = () => { if (performance.now() >= endAt) end(false); else show(); };
-  const press = (e) => {                                          // 가구에 가려진 부분을 눌러도 되도록 좌표로 판정한다
-    if (!timer) return;
-    const box = stage.firstChild.getBoundingClientRect();
-    const x = (e.clientX - box.left) / box.width * 320, y = (e.clientY - box.top) / box.height * 190;
-    const i = spots.findIndex(([gx, gy]) => x >= gx - GHOST.pad && x <= gx + GHOST.w + GHOST.pad && y >= gy - GHOST.pad && y <= gy + GHOST.h + GHOST.pad);
+  // 끌어서 이동: 손가락은 브라우저 스크롤이 해 주므로 마우스만 직접 한다
+  stage.addEventListener("pointerdown", (e) => { dragged = false; drag = timer && e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop } : null; });
+  stage.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!(e.buttons & 1)) { drag = null; return; }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 6) dragged = true;
+    if (dragged) { stage.scrollLeft = drag.l - dx; stage.scrollTop = drag.t - dy; }
+  });
+  stage.addEventListener("click", (e) => {
+    if (!timer || dragged || e.target === go) return;
+    const svg = stage.firstChild, box = svg.getBoundingClientRect(), k = box.width / DREAM.w;
+    const x = (e.clientX - box.left) / k, y = (e.clientY - box.top) / k;
+    const i = goals.findIndex((g) => x >= g.x - DREAM.pad && x <= g.x + (g.ghost.hold ? 26 : 16) + DREAM.pad && y >= g.y - (g.ghost.hat || g.ghost.hold ? 8 : 0) - DREAM.pad && y <= g.y + 18 + DREAM.pad);
     if (found.has(i)) return;
     if (i >= 0) {
       found.add(i); Sfx.hit();
-      stage.querySelector(`[data-i="${i}"]`).classList.add("found");
-      if (found.size >= CFG.NAP_GHOSTS) { end(true); return; }
+      svg.insertAdjacentHTML("beforeend", `<rect x="${goals[i].x - 4}" y="${goals[i].y - 11}" width="33" height="32" fill="none" stroke="#fd6" stroke-width="2"/>`);
+      list.children[i].classList.add("found");
+      if (found.size >= goals.length) { end(true); return; }
     } else {
       endAt -= CFG.NAP_WRONG_SEC * 1000; Sfx.miss();
       const w = mk("span", "nap-wrong", `−${CFG.NAP_WRONG_SEC}초`);
-      w.style.left = x / 3.2 + "%"; w.style.top = y / 1.9 + "%";
+      w.style.left = x * k + "px"; w.style.top = y * k + "px";
       stage.appendChild(w); setTimeout(() => w.remove(), 700);
     }
     tick();
-  };
+  });
   go.addEventListener("click", () => {
     G.napped = true;
-    stage.innerHTML = dreamSvg(spots);
+    const dream = makeDream();
+    goals = dream.goals;
+    stage.classList.add("play");
+    stage.innerHTML = dream.svg;
+    list.before(mk("h3", "nap-title", "악령 목록"));
+    goals.forEach((g) => {
+      const li = mk("li");
+      li.innerHTML = `<svg viewBox="-3 -10 31 30" shape-rendering="crispEdges" aria-hidden="true">${ghostSvg(g.ghost)}</svg>`;
+      li.appendChild(mk("span", "", g.ghost.name));
+      list.appendChild(li);
+    });
+    stage.tabIndex = 0; stage.focus({ preventScroll: true });     // 방향키로도 움직인다
+    stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2; stage.scrollTop = (stage.scrollHeight - stage.clientHeight) / 2;
     endAt = performance.now() + CFG.NAP_SEC * 1000;
     timer = setInterval(tick, 100);
-    stage.addEventListener("pointerdown", press);
     show();
   });
   m.onClose = () => { if (timer) end(false); };                   // 시작한 뒤 닫으면 악몽
