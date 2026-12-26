@@ -507,14 +507,14 @@ select.bsel.verdict.empty { background-color: rgba(255, 255, 255, .55); color: #
 /* 쪽잠 미니게임 */
 .modal.nap-win { width: min(760px, 100%); }
 .nap-stage { position: relative; aspect-ratio: 320 / 190; overflow: hidden; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #3a2a5c, #120e20); border: 4px solid #14161b; touch-action: manipulation; user-select: none; }
-.nap-stage svg { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.nap-stage > svg { display: block; width: 100%; height: 100%; cursor: crosshair; }
 .nap-stage.good { background: #2f5f70; }
 .nap-stage.bad { background: #4a1420; }
 .nap-end { font-size: 2rem; font-weight: 800; color: #fff; }
-.ghost .eye { fill: #3a2d5e; animation: ghost-eye 5s steps(1) infinite; animation-delay: inherit; }
+.ghost .eye { fill: rgba(255, 255, 255, .05); animation: ghost-eye 10s steps(1) infinite; animation-delay: inherit; }
 .ghost.found { fill: #cfc4ff; }
 .ghost.found .eye { fill: #14161b; animation: none; }
-@keyframes ghost-eye { 0% { fill: #ff4a4a; } 10%, 100% { fill: #3a2d5e; } }
+@keyframes ghost-eye { 0% { fill: #ff4a4a; } 3%, 100% { fill: rgba(255, 255, 255, .05); } }
 .nap-wrong { position: absolute; transform: translate(-50%, -50%); font-weight: 800; color: #ff7a7a; text-shadow: 2px 2px 0 #14161b; pointer-events: none; }
 
 /* 정산서 */
