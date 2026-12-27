@@ -64,7 +64,7 @@ const el = {
   intro: $("intro"), game: $("game"), view: $("view"), desk: $("desk"),
   cctv: $("cctv-screen"), cctvTime: $("cctv-time"), cctvCam: $("cctv-cam"), caption: $("cctv-caption"),
   camTabs: $("cam-tabs"), camPrev: $("cam-prev"), camNext: $("cam-next"),
-  clock: $("clock"), safetyFill: $("safety-fill"), fatigueFill: $("fatigue-fill"),
+  clock: $("clock"), date: $("date"), safetyFill: $("safety-fill"), fatigueFill: $("fatigue-fill"),
   board: $("board-list"), boardCount: $("board-count"), phone: $("phone"), mug: $("mug"), mugCd: $("mug-cd"), nap: $("nap"), napCd: $("nap-cd"), ramen: $("ramen"), ramenCd: $("ramen-cd"), toast: $("toast"),
   btnMute: $("btn-mute"),
 };
@@ -139,6 +139,8 @@ function tick() {
 function renderClock() {
   const t = clockText(G.min);
   el.clock.textContent = t;
+  const [mo, da] = Ledger.stamp(G.min).slice(0, 5).split("-").map(Number);
+  el.date.textContent = `${mo}월 ${da}일`;
   el.cctvTime.textContent = `2026-${Ledger.stamp(G.min)}`;
   renderBoard();
   renderMug();
@@ -342,15 +344,15 @@ function openModal({ title, cls, onClose, pause, noClose, clock }) {
   const head = mk("div", "modal-head");
   const h = mk("h2", "", title); h.id = "modal-title";
   head.appendChild(h);
-  let clockTimer = null;
-  if (clock) {                                              // 시계가 흐르는 창에서는 현재 시각을 같이 보여 준다
-    const c = mk("span", "clock-chip"); const upd = () => { c.textContent = `현재 ${clockText(G.min)}`; };
-    upd(); clockTimer = setInterval(upd, 250); head.appendChild(c);
-  }
   const x = mk("button", "modal-close", "닫기 ✕"); x.type = "button";
   x.addEventListener("click", () => closeModal());
   if (!noClose) head.appendChild(x);
   const body = mk("div", "modal-body");
+  let clockTimer = null;
+  if (clock) {                                              // 시계가 흐르는 창: 창 바깥 위 오른쪽에 시계만의 작은 창을 따로 띄운다
+    const c = mk("div", "clock-big"); const upd = () => { c.innerHTML = `<small>현재 시각</small><b>${clockText(G.min)}</b>`; };
+    upd(); clockTimer = setInterval(upd, 250); box.append(c); box.classList.add("has-clock");
+  }
   box.append(head, body);
   back.appendChild(box);
   document.body.appendChild(back);

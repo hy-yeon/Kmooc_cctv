@@ -53,7 +53,7 @@ const portraitSvg = (() => {
       <ellipse cx="50" cy="76" rx="13" ry="11" fill="#e9d6b4"/>
       ${eye(41, 54)}${eye(59, 54)}<circle cx="50" cy="72" r="5" fill="#e5484d" stroke="${INK}" stroke-width="1.5"/>${smile(80)}` },
     고슴도치: { shirt: "#3a5f7a", face: `
-      <path d="M50 22 L58 30 L68 24 L70 36 L82 36 L78 48 L88 56 L78 62 L82 74 L22 74 L18 62 L12 56 L22 48 L18 36 L30 36 L32 24 L42 30 Z" fill="#5a3d2c" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M50 22 L58 30 L68 24 L70 36 L82 36 L78 48 L88 56 L78 62 L82 74 L22 74 L18 62 L12 56 L22 48 L18 36 L30 36 L32 24 L42 30 Z" fill="#39c21f" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
       <ellipse cx="50" cy="66" rx="22" ry="20" fill="#e9d3a8" stroke="${INK}" stroke-width="2.5"/>
       ${eye(42, 62)}${eye(58, 62)}<circle cx="50" cy="72" r="3.5" fill="${INK}"/>${smile(77)}` },
     염소: { shirt: "#4a6b4a", face: `

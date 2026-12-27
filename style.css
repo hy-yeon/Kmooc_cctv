@@ -727,9 +727,15 @@ button.pickchip:not(.thumb) .pc-name { font-size: .95rem; }
   .pencil-btn { left: 64%; right: auto; white-space: nowrap; }
 }
 
-.clock-chip { margin-left: auto; margin-right: 8px; padding: 3px 10px; border-radius: 999px; background: #444a60; font-size: .75rem; font-weight: 800; color: #9ef; }
-.modal-head .clock-chip + .modal-close { margin-left: 0; }
+.clock-big { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; width: fit-content; margin: 0 0 10px auto; padding: 6px 16px; background: #15171f; border: 3px solid #fd6; box-shadow: 4px 4px 0 rgba(0, 0, 0, .45); }
+.clock-big small { font-size: .85rem; font-weight: 800; color: #cdb; }
+.clock-big b { font-family: ui-monospace, Consolas, monospace; font-size: 2.1rem; letter-spacing: .06em; color: #fd6; }
+.date { margin-left: 10px; font-size: 1rem; font-weight: 800; color: #fd6; }
 
 .blackout { position: fixed; inset: 0; z-index: 9000; background: #000; animation: blackout 1.5s ease-in-out forwards; }   /* 클릭도 막는다 */
 @keyframes blackout { 0% { opacity: 0; } 20% { opacity: .96; } 65% { opacity: .96; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .blackout { animation-duration: 1.5s; } }
+
+.modal.has-clock { position: relative; margin-top: 76px; max-height: calc(100vh - 100px); }
+.modal.book-window.has-clock { height: min(calc(100vh - 100px), 900px); }
+.modal.has-clock > .clock-big { position: absolute; right: -3px; bottom: calc(100% + 12px); margin: 0; z-index: 1; }
