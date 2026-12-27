@@ -17,8 +17,8 @@ const CFG = {
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 20, WRONG: -20, MISS: -20, SAFE_DECAY: 1, SAFE_EVERY: 10,   // 안전도: 정답 +20, 오답/놓침 -20, 10분마다 -1
  
-  FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 30, BLUR_AT: 70,
-  COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_MORE: 5,    // 커피: 피로도 -5, 안 쏟고 남긴 만큼 최대 -5 더 (다 쏟으면 0)
+  FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 20, BLUR_AT: 70,
+  COFFEE_CD: 15, COFFEE_BASE: 5, COFFEE_MORE: 5,    // 커피: 피로도 -5, 안 쏟고 남긴 만큼 최대 -5 더 (다 쏟으면 0)
   CUP_SEC: 8, CUP_SHAKE: 20, CUP_SHAKE_FAT: 0.3,    // 8초 동안 버틴다. 손떨림 = 20 + 피로도 × 0.3
   CUP_FALL: 2.4, CUP_PUSH: 70, CUP_SPILL_AT: 18, CUP_SPILL: 4,   // 넘어지는 힘 · 바로잡는 힘 · 쏟기 시작하는 각도 · 쏟는 빠르기
   RAMEN_GOOD: 15, RAMEN_BAD: 10,                    // 컵라면: 물이 맞으면 피로도 -15, 짜거나 싱겁거나 불으면 +10
@@ -51,6 +51,15 @@ const fresh = () => ({
   cam: "1F",
 });
 // 첫 사건(배열의 맨 끝, pop 으로 꺼낸다)이 피로도 사건이면 다른 것과 바꾼다
+// 같은 주민이 나오는 사건은 한 판에 하나만 (장부 기록이 서로 모순되지 않게). 못 고르면 null
+function takeEvent() {
+  const whoOf = (d) => (d.entry || []).map((x) => x.who).filter(Boolean);
+  const used = new Set(G.done.concat(G.active).flatMap((x) => whoOf(x.def)));
+  for (let i = G.pool.length - 1; i >= 0; i--) {
+    if (!whoOf(G.pool[i]).some((w) => used.has(w))) return G.pool.splice(i, 1)[0];
+  }
+  return null;
+}
 function firstNotSleepy(a) {
   if (a[a.length - 1].start === "auto") [a[0], a[a.length - 1]] = [a[a.length - 1], a[0]];
   return a;
@@ -126,8 +135,9 @@ function tick() {
     changeSafety(-CFG.SAFE_DECAY);
     if (G.over) return;
   }
-  if (G.min >= G.nextAt && G.nextAt <= CFG.SPAWN_LAST && G.pool.length) {  // 사건 발생
-    spawn(G.pool.pop(), G.nextAt);
+  const next = G.min >= G.nextAt && G.nextAt <= CFG.SPAWN_LAST ? takeEvent() : null;
+  if (next) {                                                              // 사건 발생
+    spawn(next, G.nextAt);
     G.nextAt += pick(CFG.GAPS);
   }
   G.active.slice().forEach((ev) => { if (G.min >= ev.at + CFG.LIMIT) miss(ev); });   // 30분 지나면 놓침
@@ -149,9 +159,9 @@ function renderClock() {
 // ---- 사건 -------------------------------------------------
 function spawn(def, at) {
   Ledger.addEventRows(def, at);                                // 단서 기록이 지금 장부에 붙는다
-  if (def.start === "auto") {                                  // 피로도 사건: 바로 +30
+  if (def.start === "auto") {                                  // 피로도 사건: 바로 +20
     G.done.push({ def, at, auto: true });
-    toast("갑자기 졸음이 몰려온다… 피로도 +30! 커피를 마셔요.", "tired");
+    toast(`갑자기 졸음이 몰려온다… 피로도 +${CFG.FAT_EVENT}! 커피를 마셔요.`, "tired");
     glitch(0.8, 500);
     el.mug.classList.remove("call"); void el.mug.offsetWidth; el.mug.classList.add("call");
     changeFatigue(CFG.FAT_EVENT);
@@ -678,7 +688,7 @@ function eatRamen() {
   renderRamen();
   changeFatigue(taste === "good" ? -CFG.RAMEN_GOOD : CFG.RAMEN_BAD);
   if (G.over) return;
-  const text = { good: "딱 맞아요! 맛있는 컵라면", salty: "물이 적어서 너무 짜요…", bland: "물이 많아서 싱거워요…", soggy: "퉁퉁 불어 버렸어요…" }[taste];
+  const text = { good: "딱 맞아요! 맛있는 컵라면", salty: "물을 너무 적게 넣어서 너무 짜요…", bland: "물이 너무 많아서 싱거워요…", soggy: "퉁퉁 불어 버렸어요…" }[taste];
   toast(`${text} · 피로도 ${taste === "good" ? "−" + (before - G.fatigue) : "+" + (G.fatigue - before)}`, taste === "good" ? "good" : "tired");
 }
 
@@ -882,7 +892,7 @@ function wakeUp(all, good) {
   G.fatTicks = Math.floor(G.min / CFG.FAT_EVERY);                  // 자는 동안은 피로도가 쌓이지 않는다
   if (G.nextAt < G.min) {                                         // 자는 사이 터질 사건은 깨자마자
     G.nextAt = G.min;
-    if (G.pool.length) firstNotSleepy(G.pool);                    // 악몽 직후 졸음(+30)이면 바로 끝나 버린다
+    if (G.pool.length) firstNotSleepy(G.pool);                    // 악몽 직후 졸음(+20)이면 바로 끝나 버린다
   }
   const before = G.fatigue;
   changeFatigue(all ? -before : good ? -CFG.NAP_SOME : Math.max(0, Math.min(CFG.NAP_BAD_MAX, before + CFG.NAP_BAD) - before));
@@ -1052,7 +1062,7 @@ function showSummary(success, reason) {
   G.done.slice().sort((a, b) => a.at - b.at).forEach((r) => {
     const tr = mk("tr", r.auto ? "auto" : r.missed ? "missed" : r.correct ? "" : "wrong");
     const title = r.def.title;
-    const cells = r.auto ? [clockText(r.at), title, "—", "—", "피로도 +30"]
+    const cells = r.auto ? [clockText(r.at), title, "—", "—", `피로도 +${CFG.FAT_EVENT}`]
       : [clockText(r.at), title, r.missed ? (r.unfinished ? "처리 못 함" : "놓침") : ACTION_LABEL[r.action], ACTION_LABEL[r.def.answer], r.missed ? `놓침 ${CFG.MISS}` : r.correct ? `✓ +${CFG.RIGHT}` : `✗ ${CFG.WRONG}`];
     cells.forEach((c) => tr.appendChild(mk("td", "", c)));
     t.appendChild(tr);

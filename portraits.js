@@ -56,6 +56,11 @@ const portraitSvg = (() => {
       <path d="M50 22 L58 30 L68 24 L70 36 L82 36 L78 48 L88 56 L78 62 L82 74 L22 74 L18 62 L12 56 L22 48 L18 36 L30 36 L32 24 L42 30 Z" fill="#39c21f" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
       <ellipse cx="50" cy="66" rx="22" ry="20" fill="#e9d3a8" stroke="${INK}" stroke-width="2.5"/>
       ${eye(42, 62)}${eye(58, 62)}<circle cx="50" cy="72" r="3.5" fill="${INK}"/>${smile(77)}` },
+    펭귄: { shirt: "#3a4f7a", face: `
+      <ellipse cx="50" cy="62" rx="28" ry="30" fill="#2b3040" stroke="${INK}" stroke-width="2.5"/>
+      <ellipse cx="50" cy="68" rx="19" ry="21" fill="#f4f1ea"/>
+      <ellipse cx="40" cy="58" rx="7" ry="8" fill="#f4f1ea"/><ellipse cx="60" cy="58" rx="7" ry="8" fill="#f4f1ea"/>
+      ${eye(41, 58)}${eye(59, 58)}<path d="M43 67 L57 67 L50 77 Z" fill="#f2a33a" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>` },
     염소: { shirt: "#4a6b4a", face: `
       <path d="M38 36 C30 30 30 18 40 16" fill="none" stroke="#9a8a6a" stroke-width="5" stroke-linecap="round"/>
       <path d="M62 36 C70 30 70 18 60 16" fill="none" stroke="#9a8a6a" stroke-width="5" stroke-linecap="round"/>
@@ -207,7 +212,7 @@ const Pixel = (() => {
 
   // 증명사진: 동물마다 한 번만 도트로 그려 둔다
   const cache = {};
-  const ANIMALS = ["햄스터", "토끼", "게코도마뱀", "고양이", "오소리", "사슴", "고슴도치", "염소", "카피바라", "곰", "코알라", ""];
+  const ANIMALS = ["햄스터", "토끼", "게코도마뱀", "고양이", "오소리", "사슴", "고슴도치", "염소", "카피바라", "곰", "코알라", "펭귄", ""];
   ANIMALS.forEach((a) => {
     const svg = portraitSvg(a || null).replace("<svg ", `<svg xmlns="${NS}" width="100" height="120" `);
     rasterize(svg, 34, 41).then((c) => {

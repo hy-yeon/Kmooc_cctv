@@ -104,6 +104,21 @@ const CctvView = (() => {
     return g;
   }
 
+  function penguin() {
+    const g = new THREE.Group();
+    const dark = lambert(0x2b3040), white = lambert(0xf4f1ea), orange = lambert(0xf2a33a);
+    const body = new THREE.Group(); g.add(body);
+    put(body, ball(0.3), dark, 0, 0.45, 0, 0.9, 1.45, 0.8);                    // 몸통
+    put(body, ball(0.22), white, 0, 0.4, 0.12, 0.9, 1.4, 0.7);                 // 흰 배
+    put(body, box(0.07, 0.3, 0.2), dark, -0.3, 0.45, 0);                       // 날개
+    put(body, box(0.07, 0.3, 0.2), dark, 0.3, 0.45, 0);
+    eyes(body, 0.1, 0.72, 0.22, 0.05);
+    const beak = put(body, cone(0.06, 0.14, 4), orange, 0, 0.66, 0.3); beak.rotation.x = Math.PI / 2;
+    put(g, box(0.14, 0.04, 0.2), orange, -0.1, 0.02, 0.06); put(g, box(0.14, 0.04, 0.2), orange, 0.1, 0.02, 0.06);
+    g.userData.body = body;
+    return g;
+  }
+
   function gecko() {
     const g = new THREE.Group();
     const skin = lambert(0x7fb069), belly = lambert(0xd6e6a5), dark = lambert(0x4d7a45);
@@ -589,8 +604,8 @@ const CctvView = (() => {
       const h = hedgehog(); h.position.set(1.4, 0, 0.9); h.scale.setScalar(1.5); h.rotation.y = -0.3; root.add(h);
       return { targets: [h], update(t) { breathe(h, t, 0.04); } };
     },
-    // 5F 복도를 서성이는 햄스터 (소리 센서 사건)
-    E27(root) { return wanderer(root, hamster(), 1.7, 0.4, 0.7); },
+    // 5F 복도를 서성이는 펭귄 (소리 센서 사건)
+    E27(root) { return wanderer(root, penguin(), 2.2, 0.4, 0.7); },
     // ---- 사건 E02~E31 중 새로 만든 것들 (동물 모델은 위의 것을 다시 쓴다) ----
     // 2F 복도를 뛰어다니는 카피바라
     E02(root) {

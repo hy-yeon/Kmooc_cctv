@@ -14,7 +14,7 @@ const NIGHT_DATE = "11-30";                    // 근무 날짜 (자정이 지�
 
 const ENTRY_COLUMNS    = ["출입시간", "위치", "빛감지", "소리", "호수", "동물"];
 
-// ---------- 주민 명부 (10마리, 2층 · 3층) ----------
+// ---------- 주민 명부 (13마리, 2층 · 3층) ----------
 const RESIDENTS = [
   { key: "밤톨", room: "201", animal: "햄스터" },
   { key: "콩이", room: "201", animal: "햄스터" },
@@ -25,6 +25,9 @@ const RESIDENTS = [
   { key: "가시", room: "302", animal: "고슴도치" },
   { key: "메메", room: "303", animal: "염소" },
   { key: "바라", room: "304", animal: "카피바라" },
+  { key: "물결", room: "306", animal: "카피바라" },
+  { key: "치즈", room: "208", animal: "고양이" },
+  { key: "뒤뚱이", room: "207", animal: "펭귄" },
   // 305호는 빈집
 ];
 
