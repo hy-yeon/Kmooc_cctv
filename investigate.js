@@ -314,7 +314,7 @@ const Inv = (() => {
       type: "cmp", conds: [{ col: null, op: "eq", val: null }], join: "and", col: null, mode: "null", vals: [null, null, null], fn: "max", where: { col: null, val: null },
     });
     const logNow = () => { const r = runLens(table, L); if (!r.idle && r.kind !== "msg") logLens(table, L, r); };
-    const m = openModal({ title: `${table.title} (${table.rows.length}행)`, cls: `book-window book-${tableKey}-win`, onClose: () => { logNow(); if (after) setTimeout(after, 0); } });
+    const m = openModal({ title: `${table.title} (${table.rows.length}행)`, cls: `book-window book-${tableKey}-win`, clock: true, onClose: () => { logNow(); if (after) setTimeout(after, 0); } });
     Sfx.open();
 
     const wrap = mk("div", "book-wrap");

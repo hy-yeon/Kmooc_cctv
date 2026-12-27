@@ -11,13 +11,14 @@
     <!-- 시작 화면 -->
     <section id="intro">
       <p class="intro-tag">ANIMAL APT. SECURITY · NIGHT SHIFT</p>
-      <h1>동물 아파트 야간 경비</h1>
-      <p class="intro-lead">영상은 거짓말을 해도, 데이터는 거짓말을 안 한다.</p>
+      <h1>동물 아파트 야간 경비 인수인계서</h1>
+      <p class="intro-lead">CCTV 카메라와 출입표 장부를 비교하며 아파트를 안전하게 지켜주세요!</p>
       <ol class="intro-rules">
-        <li>밤 <b>22:00 → 01:00</b>. 알람이 울리면 <b>CCTV 카메라</b>를 바꿔 가며 이상한 것을 찾아 누르고, 전화가 오면 받는다.</li>
-        <li>책장의 <b>출입표</b>를 열어 문장의 빈칸을 눌러 골라 기록을 필터링한다. (고급 모드에선 코드를 직접 써도 된다)</li>
-        <li>근거를 찾았으면 <b>수칙</b>에 맞춰 <b>기록 · 방송 · 신고 · 불 끄기</b> 중 하나를 하거나, 아무것도 하지 않는다. (책상과 벽의 물건을 눌러서 한다)</li>
-        <li><b>안전도</b>는 높게, <b>피로도</b>는 낮게. 졸리면 머그컵을 눌러 커피를 마시고, 사건이 없을 때 베개를 눌러 딱 한 번 <b>쪽잠</b>을 잔다.</li>
+        <li>근무시간: 밤 <b>22:00</b> 부터 새벽 <b>01:00</b> 까지 근무.</li>
+        <li>각 층의 <b>CCTV</b> 화면을 보면서 이상한 것을 찾아 누른다.</li>
+        <li><b>출입표</b> 장부를 열어 필터링 버튼을 통해 원하는 기록을 확인한다.<br>(고급 모드에서는 버튼이 아닌 EDA 코드를 사용할 수도 있다)</li>
+        <li>근거가 되는 적절한 기록을 찾았으면, <b>수칙</b>에 맞춰 알맞은 행동을 한다.</li>
+        <li><b>안전도</b>는 높게, <b>피로도</b>는 낮게 유지한다.</li>
       </ol>
       <p class="intro-note">01:00에 안전도 60 이상이면 근무 성공. 피로도 100이나 안전도 0이면 바로 실패!</p>
       <button id="btn-start" class="primary big">야간 근무 시작 ▶</button>
@@ -138,6 +139,16 @@
               <path d="M58 14 H72 L58 28 H72 M80 -2 H90 L80 8 H90" fill="none" stroke="#a77be0" stroke-width="4" />
             </svg>
             <span id="nap-cd" class="mug-cd">쪽잠</span>
+          </button>
+          <button id="ramen" class="mug-btn ramen-btn" type="button" aria-label="컵라면 끓여 먹기 (근무당 한 번)">
+            <svg class="ramen" viewBox="0 -6 90 96" role="presentation">
+              <path d="M12 22 L78 22 L68 86 L22 86 Z" fill="#e0a02c" stroke="#14161b" stroke-width="3" />
+              <path d="M15 42 L75 42 L71 66 L19 66 Z" fill="#c23b2e" />
+              <text x="45" y="59" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">라면</text>
+              <rect x="8" y="14" width="74" height="9" fill="#f3ead0" stroke="#14161b" stroke-width="3" />
+              <path class="steam" d="M32 8 C28 2 36 0 32 -5 M56 8 C52 2 60 0 56 -5" fill="none" stroke="#9ab" stroke-width="2" opacity=".6" />
+            </svg>
+            <span id="ramen-cd" class="mug-cd">컵라면</span>
           </button>
           <button id="act-record" class="act-obj pencil-btn" type="button" aria-label="기록한다 (연필)"><svg class="pencil" viewBox="0 0 160 60" role="presentation" aria-hidden="true">
             <g transform="rotate(-14 80 30)">

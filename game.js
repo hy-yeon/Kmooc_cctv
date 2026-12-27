@@ -2,7 +2,7 @@
 // game.js — 야간 근무 시뮬레이션 엔진
 //   시계(실제 4초 = 게임 1분, 22:00 → 01:00) · 사건 발생(15분 또는 30분마다, 겹치지 않게)
 //   CCTV 카메라 6대 전환 · 전화 · 업무 게시판 · 사건 처리 창(장부 조사) · 수칙에 맞는 행동(연필 · 마이크 · 전화기 · 전등 스위치 · 가만히 있기)
-//   안전도 · 피로도 · 커피 미니게임 · 지지직 · 점프 스케어 · 근무 종료 정산서
+//   안전도 · 피로도 · 커피 · 컵라면 · 쪽잠 미니게임 · 지지직 · 점프 스케어 · 근무 종료 정산서
 // 장부 조사(책 · 필터링 · 고급 모드)는 investigate.js (Inv), CCTV 화면은 scenes.js (CctvView),
 // 소리는 sound.js (Sfx), 사건 내용은 events.js, 장부 기록은 data.js 가 맡는다.
 // ============================================================
@@ -18,7 +18,14 @@ const CFG = {
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 20, WRONG: -20, MISS: -20, SAFE_DECAY: 1, SAFE_EVERY: 10,   // 안전도: 정답 +20, 오답/놓침 -20, 10분마다 -1
  
   FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 30, BLUR_AT: 70,
-  COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_PER_HIT: 1, BREATHS: 5,
+  COFFEE_CD: 20, COFFEE_BASE: 5, COFFEE_MORE: 5,    // 커피: 피로도 -5, 안 쏟고 남긴 만큼 최대 -5 더 (다 쏟으면 0)
+  CUP_SEC: 8, CUP_SHAKE: 20, CUP_SHAKE_FAT: 0.3,    // 8초 동안 버틴다. 손떨림 = 20 + 피로도 × 0.3
+  CUP_FALL: 2.4, CUP_PUSH: 70, CUP_SPILL_AT: 18, CUP_SPILL: 4,   // 넘어지는 힘 · 바로잡는 힘 · 쏟기 시작하는 각도 · 쏟는 빠르기
+  RAMEN_GOOD: 15, RAMEN_BAD: 10,                    // 컵라면: 물이 맞으면 피로도 -15, 짜거나 싱겁거나 불으면 +10
+  RAMEN_OK: 4, POUR_UP: 22, POUR_MAX: 30,           // 표시선 ±4% 까지 정답. 물줄기가 세지는 빠르기 · 최대 세기(%/초)
+  POUR_SEC: 12, POUR_FALL: 0.25, KETTLE: 1.4,       // 12초 안에 붓는다. 물이 떨어지는 데 걸리는 초 · 주전자 물 = 필요한 양의 1.4배
+  BOWL_SPEED: 1, BOWL_HALF: 13,                     // 컵이 움직이는 빠르기 · 컵 너비의 절반(화면 너비 %)
+  RAMEN_COOK: 3, RAMEN_SOGGY: 10,                   // 3분 뒤 익고, 그 뒤 10분이 지나면 분다
   NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
   NAP_SOME: 50,                 // 선잠: 악령을 일부만 찾으면 피로도 -50 (모두 찾으면 0)
   NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽(하나도 못 찾음): 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
@@ -40,6 +47,7 @@ const fresh = () => ({
   history: [],                  // { min, safety, fatigue }
   coffeeAt: -999,               // 마지막으로 커피를 마신 때
   napped: false,                // 쪽잠은 근무당 한 번
+  ramen: null,                  // 컵라면도 근무당 한 번
   cam: "1F",
 });
 // 첫 사건(배열의 맨 끝, pop 으로 꺼낸다)이 피로도 사건이면 다른 것과 바꾼다
@@ -57,7 +65,7 @@ const el = {
   cctv: $("cctv-screen"), cctvTime: $("cctv-time"), cctvCam: $("cctv-cam"), caption: $("cctv-caption"),
   camTabs: $("cam-tabs"), camPrev: $("cam-prev"), camNext: $("cam-next"),
   clock: $("clock"), safetyFill: $("safety-fill"), fatigueFill: $("fatigue-fill"),
-  board: $("board-list"), boardCount: $("board-count"), phone: $("phone"), mug: $("mug"), mugCd: $("mug-cd"), nap: $("nap"), napCd: $("nap-cd"), toast: $("toast"),
+  board: $("board-list"), boardCount: $("board-count"), phone: $("phone"), mug: $("mug"), mugCd: $("mug-cd"), nap: $("nap"), napCd: $("nap-cd"), ramen: $("ramen"), ramenCd: $("ramen-cd"), toast: $("toast"),
   btnMute: $("btn-mute"),
 };
 
@@ -150,9 +158,7 @@ function spawn(def, at) {
   const ev = { def, at, status: def.start === "phone" ? "ring" : "alert", readyAt: null };
   G.active.push(ev);
   if (ev.status === "alert") {
-    CctvView.addActor(def.id, def.cam);
-    Sfx.alarm();
-    toast(`${clockText(at)} · ${def.title}`, "alert");
+    CctvView.addActor(def.id, def.cam);                        // 알림 없음: 플레이어가 CCTV 에서 직접 찾는다
   } else {
     startRing();
     toast(`${clockText(at)} · 전화가 울려요 ☎`, "ring");
@@ -190,13 +196,14 @@ let boardSig = "";
 function renderBoard() {
   if (!G) return;
   // 시계가 0.1초마다 부르므로, 내용이 그대로면 다시 그리지 않는다 (카드가 지워지면 클릭이 사라진다)
+  const shown = G.active.filter((ev) => ev.status !== "alert");   // 아직 못 찾은 CCTV 사건은 게시판에 없다
   const sig = G.active.map((ev) => `${ev.def.id}/${ev.status}/${Math.max(0, Math.ceil(ev.at + CFG.LIMIT - G.min))}`).join(",") + `|${G.done.length}|${G.sel ? G.sel.def.id : ""}`;
   if (sig === boardSig) return;
   boardSig = sig;
   el.board.innerHTML = "";
-  el.boardCount.textContent = G.active.length ? `처리할 일 ${G.active.length}건` : "";
-  if (!G.active.length) el.board.appendChild(mk("p", "board-empty", G.done.length ? "지금은 처리할 일이 없어요." : "아직 들어온 일이 없어요."));
-  G.active.slice().sort((a, b) => a.at - b.at).forEach((ev) => {
+  el.boardCount.textContent = shown.length ? `처리할 일 ${shown.length}건` : "";
+  if (!shown.length) el.board.appendChild(mk("p", "board-empty", G.done.length ? "지금은 처리할 일이 없어요." : "아직 들어온 일이 없어요."));
+  shown.slice().sort((a, b) => a.at - b.at).forEach((ev) => {
     const left = Math.max(0, Math.ceil(ev.at + CFG.LIMIT - G.min));
     const card = mk("button", "task-card " + ev.status); card.type = "button";
     const top = mk("span", "tc-top");
@@ -236,13 +243,10 @@ function renderCams() {
   CAMS.forEach((c) => {
     const b = mk("button", "cam-tab" + (c.id === G.cam ? " on" : ""), c.id); b.type = "button";
     b.setAttribute("aria-label", `${c.label} 보기`);
-    if (G.active.some((ev) => ev.status === "alert" && ev.def.cam === c.id)) b.appendChild(mk("span", "cam-dot"));
     b.addEventListener("click", () => { setCam(c.id); Sfx.click(); });
     el.camTabs.appendChild(b);
   });
-  const here = G.active.find((ev) => ev.status === "alert" && ev.def.cam === G.cam);
-  if (here) caption("이상 감지! 화면에서 이상한 것을 눌러요.", true);
-  else caption(G.active.some((ev) => ev.status === "alert") ? "빨간 점이 있는 카메라에 이상 감지가 있어요." : `${camLabel(G.cam)} · 이상 없음`);
+  caption(camLabel(G.cam));
 }
 function caption(text, warn) {
   el.caption.textContent = text;
@@ -327,7 +331,7 @@ function toast(text, kind) {
 // pause: true 면 창이 열린 동안 시계가 멈춘다 (해설 · 안내 · 정산서)
 let modal = null;
 
-function openModal({ title, cls, onClose, pause, noClose }) {
+function openModal({ title, cls, onClose, pause, noClose, clock }) {
   closeModal();
   const opener = document.activeElement;
   const back = mk("div", "modal-backdrop");
@@ -338,7 +342,11 @@ function openModal({ title, cls, onClose, pause, noClose }) {
   const head = mk("div", "modal-head");
   const h = mk("h2", "", title); h.id = "modal-title";
   head.appendChild(h);
-  if (pause) head.appendChild(mk("span", "pause-chip", "⏸ 시간 멈춤"));
+  let clockTimer = null;
+  if (clock) {                                              // 시계가 흐르는 창에서는 현재 시각을 같이 보여 준다
+    const c = mk("span", "clock-chip"); const upd = () => { c.textContent = `현재 ${clockText(G.min)}`; };
+    upd(); clockTimer = setInterval(upd, 250); head.appendChild(c);
+  }
   const x = mk("button", "modal-close", "닫기 ✕"); x.type = "button";
   x.addEventListener("click", () => closeModal());
   if (!noClose) head.appendChild(x);
@@ -359,7 +367,7 @@ function openModal({ title, cls, onClose, pause, noClose }) {
   };
   document.addEventListener("keydown", onKey, true);
   if (pause && G) G.paused += 1;
-  modal = { back, box, body, head, opener, onClose, onKey, pause };
+  modal = { back, box, body, head, opener, onClose, onKey, pause, clockTimer };
   if (!noClose) x.focus();
   return modal;
 }
@@ -369,6 +377,7 @@ function closeModal() {
   const m = modal;
   modal = null;
   document.removeEventListener("keydown", m.onKey, true);
+  clearInterval(m.clockTimer);
   m.back.remove();
   if (m.pause && G) G.paused = Math.max(0, G.paused - 1);
   if (m.onClose) m.onClose();
@@ -420,7 +429,7 @@ function openCase(ev) {
   if (!G.active.includes(ev) || ev.status !== "ready") return;
   const d = ev.def;
   G.sel = ev; renderBoard();
-  const m = openModal({ title: `사건 처리 · ${clockText(ev.at)} ${d.title}`, cls: "case-win" });
+  const m = openModal({ title: `사건 처리 · ${clockText(ev.at)} ${d.title}`, cls: "case-win", clock: true });
   m.caseOf = ev;
   const left = Math.max(0, Math.ceil(ev.at + CFG.LIMIT - G.min));
   const top = mk("div", "case-top");
@@ -479,65 +488,196 @@ function resolve(ev, action) {
   changeSafety(correct ? CFG.RIGHT : CFG.WRONG);
 }
 
-// ---- 커피 미니게임: 숨을 고르듯 원이 가장 커질 때 누르기 (5번) ----
+// ---- 커피 미니게임: 떨리는 손으로 커피잔을 바로잡으며 쏟지 않고 마시기 ----
 function renderMug() {
   const left = Math.ceil(G.coffeeAt + CFG.COFFEE_CD - G.min);
   el.mug.classList.toggle("cooling", left > 0);
   el.mugCd.textContent = left > 0 ? `${left}분` : "커피";
   el.nap.classList.toggle("cooling", G.napped || G.active.length > 0 || G.min > CFG.NAP_LAST);
   el.napCd.textContent = G.napped ? "다 잤음" : "쪽잠";
+  renderRamen();
 }
+
+// 잔의 기울기 a(도)를 dt초만큼 움직인다. push: -1 왼쪽 / 0 / 1 오른쪽. 기울수록 더 빨리 넘어가고, 많이 기울면 커피(left %)가 쏟아진다
+function cupStep(s, push, dt, shake) {
+  s.t += dt;
+  const wobble = shake * (Math.sin(s.t * 2.3 + s.p) + 0.8 * Math.sin(s.t * 4.1 + s.q));
+  s.v = (s.v + (CFG.CUP_FALL * s.a + wobble + push * CFG.CUP_PUSH) * dt) * Math.exp(-0.9 * dt);
+  s.a += s.v * dt;
+  if (Math.abs(s.a) > 40) { s.a = Math.sign(s.a) * 40; s.v = 0; }
+  s.left = Math.max(0, s.left - Math.max(0, Math.abs(s.a) - CFG.CUP_SPILL_AT) * CFG.CUP_SPILL * dt);
+}
+const coffeeDown = (left) => (left > 0 ? CFG.COFFEE_BASE + Math.round(CFG.COFFEE_MORE * left / 100) : 0);
 
 function coffee() {
   if (!G || !G.running || G.over) return;
-  const left = Math.ceil(G.coffeeAt + CFG.COFFEE_CD - G.min);
-  if (left > 0) { Sfx.click(); toast(`커피가 아직 뜨거워요. ${left}분 뒤에 마실 수 있어요.`); return; }
-  const m = openModal({ title: "커피 한 잔 · 심호흡", cls: "coffee-win" });
-  m.body.appendChild(mk("p", "hint", `원이 가장 커질 때(숨을 다 들이쉴 때) 누르세요. ${CFG.BREATHS}번 중 많이 맞힐수록 피로도가 더 내려가요.`));
-  const stage = mk("div", "breath-stage");
-  const ring = mk("div", "breath-ring"), circle = mk("button", "breath-circle", "들이쉬고… 내쉬고"); circle.type = "button";
-  stage.append(ring, circle);
-  const dots = mk("div", "breath-dots");
+  const wait = Math.ceil(G.coffeeAt + CFG.COFFEE_CD - G.min);
+  if (wait > 0) { Sfx.click(); toast(`커피가 아직 뜨거워요. ${wait}분 뒤에 마실 수 있어요.`); return; }
+  const m = openModal({ title: "커피 한 잔 · 떨리는 손", cls: "coffee-win" });
+  m.body.appendChild(mk("p", "hint", `잔이 기울면 반대쪽을 꾹 눌러 바로잡으세요 (◀ ▶ 방향키도 돼요). ${CFG.CUP_SEC}초 동안 커피를 많이 남길수록 피로도가 더 내려가고, 다 쏟으면 효과가 없어요. 피곤할수록 손이 더 떨려요.`));
+  const stage = mk("div", "cup-stage");
+  stage.innerHTML = `<svg viewBox="-10 -8 100 100" shape-rendering="crispEdges" aria-hidden="true">${px(62, 32, 16, 6, "#7a2f2a")}${px(72, 38, 6, 20, "#7a2f2a")}${px(62, 58, 16, 6, "#7a2f2a")}${px(8, 16, 56, 70, "#14161b")}${px(12, 20, 48, 62, "#8f3a31")}${px(12, 20, 8, 62, "#ad4d42")}<rect class="cup-coffee" x="16" y="20" width="40" height="58" fill="#3a2114"/>${px(20, 44, 32, 18, "#efe6c8")}<text x="36" y="57" text-anchor="middle" font-size="10" font-weight="800" fill="#8f3a31">경비실</text></svg>`;
+  const go = mk("button", "primary big", "마시기 ▶"); go.type = "button";
+  const L = mk("button", "cup-side l", "◀"), R = mk("button", "cup-side r", "▶");
+  [[L, "왼쪽으로"], [R, "오른쪽으로"]].forEach(([b, name]) => { b.type = "button"; b.tabIndex = -1; b.disabled = true; b.setAttribute("aria-label", name + " 바로잡기"); });
+  stage.append(L, R, go);
   const res = mk("p", "breath-res");
-  m.body.append(stage, dots, res);
-  const marks = [];
-  for (let i = 0; i < CFG.BREATHS; i++) { const s = mk("span", "bd"); dots.appendChild(s); marks.push(s); }
-  let n = 0, hits = 0, done = false, raf = 0, scale = 0.5;
-  const t0 = performance.now(), PERIOD = 2400;
-  const anim = (now) => {
-    const ph = ((now - t0) % PERIOD) / PERIOD;
-    scale = 0.42 + 0.58 * (0.5 - 0.5 * Math.cos(ph * Math.PI * 2));
-    circle.style.transform = `scale(${scale.toFixed(3)})`;
-    circle.classList.toggle("peak", scale > 0.88);
-    if (!done) raf = requestAnimationFrame(anim);
-  };
-  raf = requestAnimationFrame(anim);
-  const finishCoffee = () => {
-    done = true;
-    cancelAnimationFrame(raf);
-    const down = CFG.COFFEE_BASE + hits * CFG.COFFEE_PER_HIT;
+  m.body.append(stage, res);
+  const cup = stage.firstChild, liquid = cup.querySelector(".cup-coffee");
+  const s = { a: 0, v: 0, t: 0, p: Math.random() * 6.3, q: Math.random() * 6.3, left: 100 };
+  let push = 0, raf = 0, last = 0;
+  const finishCoffee = (closed) => {
+    cancelAnimationFrame(raf); raf = 0;
+    if (G.over) return;
+    const down = closed ? 0 : coffeeDown(s.left);
     G.coffeeAt = G.min;
-    Sfx.sip();
-    res.textContent = `${hits} / ${CFG.BREATHS} 맞힘 → 피로도 −${down}${hits === CFG.BREATHS ? " (완벽한 호흡!)" : ""}`;
-    circle.disabled = true;
+    if (down) Sfx.sip(); else Sfx.miss();
     changeFatigue(-down);
     renderMug();
+    if (closed) { toast("커피를 마시다 말았어요. 효과가 없어요."); return; }
+    res.textContent = down ? `커피 ${Math.ceil(s.left)}% 를 마셨어요 → 피로도 −${down}` : "다 쏟아 버렸어요… 효과가 없어요.";
+    L.disabled = R.disabled = true;
     const a = mk("div", "check-actions end");
-    const go = mk("button", "primary", "근무로 돌아가기 ▶"); go.type = "button";
-    go.addEventListener("click", () => closeModal());
-    a.appendChild(go); m.body.appendChild(a); go.focus();
+    const back = mk("button", "primary", "근무로 돌아가기 ▶"); back.type = "button";
+    back.addEventListener("click", () => closeModal());
+    a.appendChild(back); m.body.appendChild(a); back.focus();
   };
-  const breathe = () => {
-    if (done) return;
-    const hit = scale > 0.88;
-    marks[n].classList.add(hit ? "hit" : "miss");
-    if (hit) { hits += 1; Sfx.hit(); } else Sfx.miss();
-    n += 1;
-    if (n >= CFG.BREATHS) finishCoffee();
+  const anim = (now) => {
+    let dt = Math.min(0.1, (now - last) / 1000); last = now;       // 탭을 옮겼다 와도 한꺼번에 넘어가지 않게
+    for (; dt > 0; dt -= 1 / 60) cupStep(s, push, Math.min(dt, 1 / 60), CFG.CUP_SHAKE + G.fatigue * CFG.CUP_SHAKE_FAT);
+    cup.style.transform = `rotate(${s.a.toFixed(1)}deg)`;
+    stage.classList.toggle("spill", Math.abs(s.a) > CFG.CUP_SPILL_AT);
+    liquid.setAttribute("height", 58 * s.left / 100); liquid.setAttribute("y", 78 - 58 * s.left / 100);
+    res.textContent = `남은 커피 ${Math.ceil(s.left)}% · ${Math.max(0, Math.ceil(CFG.CUP_SEC - s.t))}초`;
+    if (s.left <= 0 || s.t >= CFG.CUP_SEC) finishCoffee(); else raf = requestAnimationFrame(anim);
   };
-  stage.addEventListener("click", breathe);                      // 원 바깥(점선 안)을 눌러도 된다
-  m.onClose = () => { if (!done) { cancelAnimationFrame(raf); if (n > 0) { done = true; const down = CFG.COFFEE_BASE + hits * CFG.COFFEE_PER_HIT; G.coffeeAt = G.min; changeFatigue(-down); renderMug(); } } };
-  circle.focus();
+  const hold = (d) => { push = d; L.classList.toggle("on", d < 0); R.classList.toggle("on", d > 0); };
+  [[L, -1], [R, 1]].forEach(([b, d]) => {
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(d); });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((n) => b.addEventListener(n, () => { if (push === d) hold(0); }));
+    b.addEventListener("contextmenu", (e) => e.preventDefault());  // 휴대폰에서 꾹 누르면 뜨는 메뉴
+  });
+  const keyDir = (e) => (e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0);
+  m.box.addEventListener("keydown", (e) => { const d = keyDir(e); if (d && raf) { e.preventDefault(); hold(d); } });
+  m.box.addEventListener("keyup", (e) => { const d = keyDir(e); if (d && push === d) hold(0); });
+  go.addEventListener("click", () => {
+    go.remove();
+    L.disabled = R.disabled = false;
+    stage.tabIndex = 0; stage.focus({ preventScroll: true });
+    last = performance.now(); raf = requestAnimationFrame(anim);
+  });
+  m.onClose = () => { if (raf) finishCoffee(true); };              // 시작하기 전에 닫으면 기회가 남는다
+  go.focus();
+}
+
+// ---- 컵라면: 흔들리는 컵에 표시선까지 물을 붓고, 익으면 불기 전에 먹기 (근무당 한 번) ----
+// G.ramen: null(아직) → { water, line, at } (익는 중) → "eaten"
+const ramenAge = () => (G.ramen && G.ramen !== "eaten" ? G.min - G.ramen.at : 0);
+function ramenTaste(water, line, age) {
+  if (age > CFG.RAMEN_COOK + CFG.RAMEN_SOGGY) return "soggy";
+  return water < line - CFG.RAMEN_OK ? "salty" : water > line + CFG.RAMEN_OK ? "bland" : "good";
+}
+function renderRamen() {
+  const cooking = G.ramen && G.ramen !== "eaten", left = Math.ceil(CFG.RAMEN_COOK - ramenAge());
+  const ready = Boolean(cooking && left <= 0);
+  el.ramen.classList.toggle("cooling", G.ramen === "eaten" || Boolean(cooking && !ready));
+  el.ramenCd.textContent = G.ramen === "eaten" ? "다 먹음" : ready ? "먹기!" : cooking ? `${left}분` : "컵라면";
+  if (ready && !el.ramen.classList.contains("ready") && !G.over) toast("컵라면이 다 익었어요! 불기 전에 먹어요.");
+  el.ramen.classList.toggle("ready", ready);
+}
+
+// 주전자 놀이를 dt초만큼 진행한다. x 는 화면 너비의 0~100. 물은 POUR_FALL초 뒤에 떨어지므로 움직이는 컵의 앞쪽을 노려야 한다
+function pourStep(s, dt) {
+  s.t += dt;
+  const k = s.t * CFG.BOWL_SPEED;
+  s.cup = 50 + 22 * Math.sin(k * 1.3 + s.p) + 9 * Math.sin(k * 2.7 + s.q);
+  s.flow = s.held && s.tank > 0 ? Math.min(CFG.POUR_MAX, Math.max(8, s.flow + CFG.POUR_UP * dt)) : 0;
+  if (s.flow) { const amt = Math.min(s.tank, s.flow * dt); s.tank -= amt; s.drops.push({ x: s.x, amt, at: s.t }); }
+  while (s.drops.length && s.t - s.drops[0].at >= CFG.POUR_FALL) {
+    const d = s.drops.shift();
+    if (Math.abs(d.x - s.cup) <= CFG.BOWL_HALF) s.water = Math.min(100, s.water + d.amt); else s.spills.add(Math.round(d.x / 2) * 2);
+  }
+}
+
+// 220 × 125 칸짜리 도트 그림. 컵 안쪽 높이 60칸 = 물 100%
+function drawPour(c, s, line) {
+  const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const X = (v) => v * 2.2, half = X(CFG.BOWL_HALF), cx = X(s.cup), kx = X(s.x), top = 52, bottom = 112, level = bottom - 60 * s.water / 100;
+  r(0, 0, 220, 125, "#2a2f42"); r(0, 114, 220, 11, "#5a4230"); r(0, 114, 220, 2, "#7a5a40");
+  s.spills.forEach((x) => r(X(x) - 5, 116, 10, 3, "#8fc7e6"));
+  r(cx - half - 4, top, half * 2 + 8, 62, "#14161b"); r(cx - half - 2, top, half * 2 + 4, 60, "#e0a02c"); r(cx - half, top, half * 2, 60, "#f3ead0");
+  for (let y = 88; y < bottom; y += 4) r(cx - half, y, half * 2, 2, y % 8 ? "#cf9f38" : "#e8c25a");
+  c.globalAlpha = 0.65; r(cx - half, level, half * 2, bottom - level, "#d66028"); c.globalAlpha = 1;
+  if (s.water > 0) r(cx - half, level, half * 2, 1, "#ffb27a");
+  const ly = bottom - 60 * line / 100;
+  for (let x = -half - 8; x < half + 8; x += 6) r(cx + x, ly, 4, 2, "#ff3b4e");
+  s.drops.forEach((d) => { const f = (s.t - d.at) / CFG.POUR_FALL, end = Math.abs(d.x - s.cup) <= CFG.BOWL_HALF ? level : 114; r(X(d.x) - 2, 30 + (end - 30) * f * f, 4, 6, "#bfe6ff"); });
+  const y = s.flow ? 3 : 0;                                        // 부을 때 주둥이를 낮춘다
+  r(kx - 3, 18 + y, 6, 9, "#14161b"); r(kx - 2, 18 + y, 4, 8, "#b8c0d0"); r(kx + 1, 16 + y, 10, 6, "#14161b"); r(kx + 1, 17 + y, 10, 4, "#b8c0d0");
+  r(kx + 9, 6, 34, 22, "#14161b"); r(kx + 11, 8, 30, 18, "#b8c0d0"); r(kx + 11, 8, 30, 4, "#e2e7f0"); r(kx + 20, 2, 12, 5, "#14161b"); r(kx + 22, 3, 8, 3, "#5b3a22");
+  r(kx + 13, 14, 26, 8, "#14161b"); r(kx + 14, 15, 24 * s.tank / s.full, 6, "#4f9dff");   // 남은 물
+}
+
+function ramen() {
+  if (!G || !G.running || G.over) return;
+  if (G.ramen === "eaten") { Sfx.click(); toast("컵라면은 하나뿐이었어요."); return; }
+  if (G.ramen) { eatRamen(); return; }
+  const line = 60 + Math.random() * 25;                            // 표시선 높이(%)는 매번 다르다
+  const m = openModal({ title: "컵라면 · 흔들리는 주전자", cls: "ramen-win" });
+  m.body.appendChild(mk("p", "hint", `주전자를 좌우로 움직이며 꾹 누르면 물이 나와요 (방향키 + 스페이스도 돼요). 물이 조금 늦게 떨어지니 컵이 가는 쪽을 노리세요. ${CFG.POUR_SEC}초 안에 빨간 점선까지 채우고 뚜껑을 덮어요. 맞으면 피로도 −${CFG.RAMEN_GOOD}, 적으면 짜고 많으면 싱거워서 +${CFG.RAMEN_BAD}. 근무당 한 번뿐이에요.`));
+  const cv = mk("canvas", "ramen-stage"); cv.width = 220; cv.height = 125; cv.tabIndex = 0;
+  cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "움직이는 컵라면과 주전자");
+  const lid = mk("button", "primary big", "뚜껑 덮기 ▶"); lid.type = "button"; lid.disabled = true;
+  const res = mk("p", "breath-res");
+  m.body.append(cv, res, lid);
+  const c = cv.getContext("2d"), full = line * CFG.KETTLE;
+  const s = { t: 0, x: 50, cup: 50, p: Math.random() * 6.3, q: Math.random() * 6.3, held: false, flow: 0, water: 0, tank: full, full, drops: [], spills: new Set() };
+  let began = 0, closing = false, move = 0, raf = 0, last = performance.now();
+  const save = () => {
+    cancelAnimationFrame(raf); raf = 0;
+    if (G.over || G.ramen) return;
+    G.ramen = { water: s.water, line, at: G.min };
+    renderMug();
+    toast(`뚜껑을 덮었어요. ${CFG.RAMEN_COOK}분 뒤에 컵라면을 눌러 먹어요.`);
+  };
+  const close = () => { closing = true; s.held = false; lid.disabled = true; };   // 떨어지는 중인 물까지 받고 덮는다
+  const anim = (now) => {
+    let dt = Math.min(0.1, (now - last) / 1000); last = now;
+    s.x = Math.max(5, Math.min(95, s.x + move * 80 * dt));
+    for (; dt > 0; dt -= 1 / 60) pourStep(s, Math.min(dt, 1 / 60));
+    drawPour(c, s, line);
+    const left = began ? CFG.POUR_SEC - (s.t - began) : CFG.POUR_SEC;
+    res.textContent = `주전자 물 ${Math.ceil(100 * s.tank / full)}% · ${Math.max(0, Math.ceil(left))}초`;
+    if (!closing && (left <= 0 || s.tank <= 0)) close();
+    if (closing && !s.drops.length) { save(); if (modal === m) closeModal(); return; }
+    raf = requestAnimationFrame(anim);
+  };
+  const press = () => { if (closing) return; if (!began) { began = s.t; lid.disabled = false; } s.held = true; };
+  const release = () => { s.held = false; };
+  const aim = (e) => { const b = cv.getBoundingClientRect(); s.x = Math.max(5, Math.min(95, (e.clientX - b.left) / b.width * 100)); };
+  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); aim(e); press(); });
+  cv.addEventListener("pointermove", aim);
+  ["pointerup", "pointercancel", "lostpointercapture", "blur"].forEach((n) => cv.addEventListener(n, () => { release(); move = 0; }));
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());   // 휴대폰에서 꾹 누르면 뜨는 메뉴
+  const dir = (e) => (e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0);
+  cv.addEventListener("keydown", (e) => { if (dir(e)) { e.preventDefault(); move = dir(e); } else if (e.key === " ") { e.preventDefault(); if (!e.repeat) press(); } });
+  cv.addEventListener("keyup", (e) => { if (dir(e) && move === dir(e)) move = 0; else if (e.key === " ") release(); });
+  lid.addEventListener("click", close);
+  m.onClose = () => { cancelAnimationFrame(raf); if (began) save(); };   // 붓다가 닫으면 그만큼만 부은 것. 붓기 전이면 기회가 남는다
+  raf = requestAnimationFrame(anim);
+  cv.focus();
+}
+
+function eatRamen() {
+  if (ramenAge() < CFG.RAMEN_COOK) { Sfx.click(); toast(`아직 덜 익었어요. ${Math.ceil(CFG.RAMEN_COOK - ramenAge())}분만 더 기다려요.`); return; }
+  const taste = ramenTaste(G.ramen.water, G.ramen.line, ramenAge()), before = G.fatigue;
+  G.ramen = "eaten";
+  Sfx.sip();
+  renderRamen();
+  changeFatigue(taste === "good" ? -CFG.RAMEN_GOOD : CFG.RAMEN_BAD);
+  if (G.over) return;
+  const text = { good: "딱 맞아요! 맛있는 컵라면", salty: "물이 적어서 너무 짜요…", bland: "물이 많아서 싱거워요…", soggy: "퉁퉁 불어 버렸어요…" }[taste];
+  toast(`${text} · 피로도 ${taste === "good" ? "−" + (before - G.fatigue) : "+" + (G.fatigue - before)}`, taste === "good" ? "good" : "tired");
 }
 
 // ---- 쪽잠 미니게임: 꿈속에 가득한 유령 가운데 목록에 나온 유령만 찾기 (근무당 한 번) ----
@@ -754,8 +894,8 @@ function wakeUp(all, good) {
 // ---- 아파트 수칙 -------------------------------------------
 
 // ---- 야간 경비 수칙 메모지 (시작할 때 · 책장 아래 메모를 누르면 다시) ----
-function openRules(onClose) {
-  const m = openModal({ title: "야간 경비 수칙", cls: "rules-win", onClose, pause: true });
+function openRules(onClose, pause) {   // pause: 시작할 때만 true
+  const m = openModal({ title: "야간 경비 수칙", cls: "rules-win", onClose, pause });
   const paper = mk("div", "rules-memo");
   paper.appendChild(mk("h4", "", "야간 경비 수칙"));
   const ol = mk("ol");
@@ -776,7 +916,7 @@ function openRules(onClose) {
 
 // ---- 근무 안내 (시작할 때 한 번): 그림 5장 ----
 const GUIDE = [
-  { title: "알림이 오면 CCTV를 본다", sub: "카메라를 바꿔 이상한 것을 누르고, 전화는 받아요", svg: `
+  { title: "CCTV를 확인한다", sub: "이상한 것이 보이면 누른다", svg: `
     <rect x="22" y="8" width="116" height="74" rx="6" fill="#2b2f38" stroke="#14161b" stroke-width="3"/>
     <rect x="30" y="15" width="100" height="58" fill="#3d4740"/>
     <rect x="30" y="52" width="100" height="21" fill="#26302e"/>
@@ -786,14 +926,14 @@ const GUIDE = [
     <circle cx="36" cy="20" r="2.5" fill="#f55"/>
     <rect x="44" y="88" width="26" height="18" rx="3" fill="#2b2f38" stroke="#14161b" stroke-width="2"/><path d="M61 92 L53 97 L61 102 Z" fill="#fff"/>
     <rect x="90" y="88" width="26" height="18" rx="3" fill="#2b2f38" stroke="#14161b" stroke-width="2"/><path d="M99 92 L107 97 L99 102 Z" fill="#fff"/>` },
-  { title: "장부를 확인한다", sub: "게시판 메모를 눌러 출입표를 열어요", svg: `
+  { title: "장부를 확인한다", sub: "", svg: `
     <rect x="18" y="22" width="22" height="72" rx="2" fill="#2f7f86" stroke="#14161b" stroke-width="2.5"/>
     <text x="29" y="44" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">출</text><text x="29" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">입</text><text x="29" y="68" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">표</text>
     <rect x="10" y="94" width="40" height="6" fill="#8a6a46"/>
     <path d="M84 30 L116 24 L148 30 L148 92 L116 86 L84 92 Z" fill="#efe6c8" stroke="#14161b" stroke-width="2.5"/><path d="M116 24 L116 86" stroke="#14161b" stroke-width="2"/>
     <path d="M90 42 H110 M90 52 H110 M90 62 H110 M90 72 H106 M122 42 H142 M122 52 H142 M122 62 H142 M122 72 H138" stroke="#8a7a55" stroke-width="3"/>
     <path d="M46 56 H80" stroke="#fd6" stroke-width="3"/><path d="M78 50 L84 56 L78 62" fill="none" stroke="#fd6" stroke-width="3"/>` },
-  { title: "눌러서 필터링한다", sub: "열과 값을 눌러 골라 표를 줄여요", svg: `
+  { title: "눌러서 필터링한다", sub: "", svg: `
     <rect x="8" y="8" width="144" height="22" rx="4" fill="#15171f"/>
     <rect x="14" y="12" width="56" height="14" rx="3" fill="#fd6"/><text x="38" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">동물</text>
     <rect x="76" y="12" width="48" height="14" rx="3" fill="#fd6"/><text x="96" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#15171f">햄스터</text>
@@ -805,14 +945,14 @@ const GUIDE = [
 ];
 
 GUIDE.push(
-  { title: "수칙대로 행동한다", sub: "수칙 메모를 읽고 맞는 물건을 눌러요", svg: `
+  { title: "수칙대로 행동한다", sub: "수칙 메모를 읽고 맞는 행동을 한다", svg: `
       <rect x="6" y="8" width="148" height="22" rx="3" fill="#efe6c8"/><path d="M14 16 H146 M14 24 H120" stroke="#8a7a55" stroke-width="2.5"/>
       <rect x="6" y="44" width="26" height="44" rx="3" fill="#2f9e5f" stroke="#14161b" stroke-width="2"/><text x="19" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">기록</text>
       <rect x="35" y="44" width="26" height="44" rx="3" fill="#3b82f6" stroke="#14161b" stroke-width="2"/><text x="48" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">방송</text>
       <rect x="64" y="44" width="26" height="44" rx="3" fill="#cf3d3d" stroke="#14161b" stroke-width="2"/><text x="77" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">신고</text>
       <rect x="93" y="44" width="26" height="44" rx="3" fill="#d9a520" stroke="#14161b" stroke-width="2"/><text x="106" y="70" text-anchor="middle" font-size="8.5" font-weight="800" fill="#14161b">불</text>
       <rect x="122" y="44" width="26" height="44" rx="3" fill="#6b7290" stroke="#14161b" stroke-width="2"/><text x="135" y="70" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fff">가만히</text>` },
-  { title: "안전도 ↑ 피로도 ↓", sub: "졸리면 커피, 딱 한 번 몰래 쪽잠", svg: `
+  { title: "안전도 높게, 피로도 낮게", sub: "졸리면 피로를 쫓는 행동을 한다", svg: `
       <text x="10" y="22" font-size="10" font-weight="800" fill="#cfe">안전도</text>
       <rect x="50" y="13" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="14" width="70" height="9" rx="2" fill="#3fbf75"/>
       <text x="10" y="44" font-size="10" font-weight="800" fill="#cfe">피로도</text>
@@ -837,7 +977,7 @@ function openGuide(onClose) {
     Pixel.replace(fig, 2.4);                                       // 도트 그림으로
   });
   m.body.appendChild(row);
-  m.body.appendChild(mk("p", "guide-note", `맞는 행동이면 안전도 +${CFG.RIGHT}, 틀리면 ${CFG.WRONG}, 30분 안에 처리 못 하면 ${CFG.MISS}. 무엇이 정답이었는지는 근무가 끝난 뒤에 알려 줘요. 01:00에 안전도 ${CFG.SAFE_GOAL} 이상이면 성공! 피로도가 100이 되거나 안전도가 0이 되면 바로 실패예요.`));
+  m.body.appendChild(mk("p", "guide-note", `맞는 행동이면 안전도 +${CFG.RIGHT}, 틀리면 ${CFG.WRONG}, 30분 안에 처리 못 하면 ${CFG.MISS}. 무엇이 정답이었는지는 근무가 끝난 뒤에 알려 줘요.\n01:00에 안전도 ${CFG.SAFE_GOAL} 이상이면 성공! 피로도가 100이 되거나 안전도가 0이 되면 바로 실패예요.`));
   const a = mk("div", "check-actions end");
   const ok = mk("button", "primary big", "근무 시작 ▶"); ok.type = "button";
   ok.addEventListener("click", () => closeModal());
@@ -962,7 +1102,7 @@ function start() {
   G.last = performance.now();
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 100);
-  openGuide(() => { if (G && !G.over) openRules(); });
+  openGuide(() => { if (G && !G.over) openRules(null, true); });
 }
 
 // 시작 화면 → 근무 시작. 첫 클릭이라 여기서 소리도 켠다.
@@ -989,10 +1129,20 @@ el.phone.addEventListener("click", () => {
 });
 $("act-record").addEventListener("click", () => doAction("record"));
 $("act-broadcast").addEventListener("click", () => doAction("broadcast"));
-$("act-light").addEventListener("click", () => doAction("light"));
+$("act-light").addEventListener("click", () => { lightsOut(); doAction("light"); });
+
+// 불 끄기: 화면 전체가 1.5초 어두워졌다 돌아온다 (그동안 시계도 멈춘다)
+let blackout = false;
+function lightsOut() {
+  if (!G || !G.running || G.over || modal || blackout) return;
+  blackout = true; G.paused += 1;
+  const d = mk("div", "blackout"); document.body.appendChild(d);
+  setTimeout(() => { d.remove(); G.paused = Math.max(0, G.paused - 1); blackout = false; Sfx.click(); }, 1500);
+}
 $("act-nothing").addEventListener("click", () => doAction("nothing"));
 $("rules-note").addEventListener("click", () => { if (G && G.running && !G.over && !modal) { Sfx.open(); openRules(); } });
 el.mug.addEventListener("click", coffee);
+el.ramen.addEventListener("click", ramen);
 el.nap.addEventListener("click", nap);
 $("btn-start").addEventListener("click", begin);
 el.btnMute.addEventListener("click", toggleMute);
@@ -1085,7 +1235,7 @@ setupView();
 })();
 
 // 책상 위 그림을 모두 도트 그래픽으로 바꾼다 (글자는 그대로)
-[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".nap", 3.4], [".pencil", 2.4], [".mic", 2], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
+[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".nap", 3.4], [".ramen", 3.4], [".pencil", 2.4], [".mic", 2], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
 
 CctvView.init(el.cctv);
 CctvView.onScare = jumpScare;
