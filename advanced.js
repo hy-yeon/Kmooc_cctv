@@ -24,7 +24,7 @@ const PyLite = (() => {
   const DF = (cols, rows) => ({ __t: "df", cols, rows });
   const SR = (vals, idx, name, indexName) => ({ __t: "series", vals, idx, name: name || "", indexName: indexName || "" });
   const kindOf = (v) => (v === null || v === undefined ? "none" : Array.isArray(v) ? "list" : v.__t || typeof v);
-  const TYPE_NAME = { df: "표(DataFrame)", series: "열(Series)", groupby: "묶음(groupby)", gbcol: "묶음의 열", str: ".str", list: "목록", string: "글자", number: "숫자", boolean: "참/거짓", none: "None", method: "메서드", tuple: "튜플" };
+  const TYPE_NAME = { df: "표(DataFrame)", series: "열(Series)", groupby: "묶음(groupby)", gbcol: "묶음의 열", str: ".str", plot: ".plot", chart: "그래프", list: "목록", string: "글자", number: "숫자", boolean: "참/거짓", none: "None", method: "메서드", tuple: "튜플" };
   const tname = (v) => TYPE_NAME[kindOf(v)] || kindOf(v);
 
   function fromTable(t) {
@@ -173,12 +173,13 @@ const PyLite = (() => {
     }
     if (K === "series") {
       if (name === "str") return { __t: "str", s: obj };
+      if (name === "plot") return { __t: "plot", s: obj };
       if (name === "name") return obj.name;
       if (name === "shape") return { __t: "tuple", items: [obj.vals.length] };
       if (name === "values") return obj.vals.slice();
       return method(obj, name);
     }
-    if (K === "str" || K === "groupby" || K === "gbcol") return method(obj, name);
+    if (K === "str" || K === "plot" || K === "groupby" || K === "gbcol") return method(obj, name);
     if (K === "method") fail(`.${obj.name} 뒤에 () 를 붙여 먼저 실행해요. 예) .${obj.name}().${name}`);
     fail(`${tname(obj)} 에는 .${name} 이 없어요.`);
   }
@@ -201,8 +202,9 @@ const PyLite = (() => {
       }
       case "groupby": {
         const by = arg(args, kw, 0, "by");
-        if (typeof by !== "string") fail("groupby('열') 처럼 열 이름 하나를 넣어요.");
-        column(df, by);
+        const multi = kindOf(by) === "list" && by.length === 2 && by.every((x) => typeof x === "string");
+        if (typeof by !== "string" && !multi) fail("groupby('열') 처럼 열 이름 하나를, 또는 groupby(['열1', '열2']) 처럼 열 이름 두 개를 넣어요.");
+        (multi ? by : [by]).forEach((c) => column(df, c));
         return { __t: "groupby", df, by };
       }
       case "isnull": case "isna": case "notnull": case "notna": {
@@ -264,6 +266,15 @@ const PyLite = (() => {
 
   function groups(df, by) {
     const m = new Map();
+    if (Array.isArray(by)) {                                              // 열 두 개로 묶기: 묶음 이름표는 (값1, 값2) 튜플
+      df.rows.forEach((r) => {
+        const ks = by.map((c) => r[c]); if (ks.some(isNull)) return;
+        const id = JSON.stringify(ks);
+        if (!m.has(id)) m.set(id, [{ __t: "tuple", items: ks }, []]);
+        m.get(id)[1].push(r);
+      });
+      return [...m.values()].sort((a, b) => a[0].items.reduce((c, x, i) => c || sortKey(x, b[0].items[i]), 0));
+    }
     df.rows.forEach((r) => { const k = r[by]; if (isNull(k)) return; if (!m.has(k)) m.set(k, []); m.get(k).push(r); });   // pandas 처럼 빈 값 묶음은 뺀다
     return [...m.entries()].sort((a, b) => sortKey(a[0], b[0]));
   }
@@ -298,6 +309,11 @@ const PyLite = (() => {
     if (k === "df") return dfMethod(o, fn.name, args, kw);
     if (k === "series") return srMethod(o, fn.name, args, kw);
     if (k === "str") return strMethod(o, fn.name, args);
+    if (k === "plot") {
+      if (fn.name !== "bar" && fn.name !== "barh") fail(`.plot.${fn.name}() 는 아직 못 써요. 쓸 수 있는 것: bar`);
+      if (!o.s.vals.length || !o.s.vals.every((v) => typeof v === "number")) fail(".plot.bar() 는 숫자로 된 열에서 그려요. 예) df_entry.groupby('위치').size().plot.bar()");
+      return { __t: "chart", s: o.s };
+    }
     if (k === "groupby") return gbMethod(o, fn.name);
     if (k === "gbcol") return gbcolMethod(o, fn.name);
     fail(`${tname(o)} 의 .${fn.name}() 는 쓸 수 없어요.`);
@@ -425,8 +441,10 @@ const PyLite = (() => {
     if (k === "tuple") return "(" + v.items.map(repr).join(", ") + (v.items.length === 1 ? "," : "") + ")";
     if (k === "method") return `<.${v.name} — 끝에 () 를 붙이면 실행돼요>`;
     if (k === "func") return `<${v.name}() 함수>`;
-    if (k === "groupby") return `<'${v.by}' 로 묶었어요 — 이어서 .size() 나 ['열'].max() 처럼 써요>`;
-    if (k === "gbcol") return `<'${v.by}' 로 묶은 '${v.col}' — 이어서 .max() .min() .mean() .count() 처럼 써요>`;
+    if (k === "groupby") return `<'${[].concat(v.by).join("', '")}' 로 묶었어요 — 이어서 .size() 나 ['열'].max() 처럼 써요>`;
+    if (k === "gbcol") return `<'${[].concat(v.by).join("', '")}' 로 묶은 '${v.col}' — 이어서 .max() .min() .mean() .count() 처럼 써요>`;
+    if (k === "plot") return "<.plot — 이어서 .bar() 를 붙여요>";
+    if (k === "chart") return "<막대그래프>";
     if (k === "str") return "<.str — 이어서 .contains('..') .startswith('..') .endswith('..') 를 써요>";
     return String(v);
   }

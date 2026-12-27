@@ -10,6 +10,7 @@
 const Inv = (() => {
   const NUMERIC = ["소리"];                       // 숫자 열
   const ORDERED = ["호수", "출입시간", "배달도착날짜", "배달주문날짜"];   // 순서가 있는 글자 열 (크기 비교 가능)
+  const GROUP_COLS = ["위치", "빛감지", "소리"];   // 묶어서 세기에서 고를 수 있는 열 (동물은 늘 먼저 묶는다)
   const NULL = "비어 있음";      // 드롭다운에서 빈 값(NaN)을 뜻하는 보기
 
   let drafts = {};               // 장부마다 마지막으로 쓰던 필터링 문장 (창을 닫았다 열어도 남는다)
@@ -99,11 +100,12 @@ const Inv = (() => {
         const set = new Set(vals.map(String));
         return { kind: "rows", rows: rows.filter((r) => !isNull(r[L.col]) && set.has(String(r[L.col]))) };
       }
-      case "group": {
-        if (!L.col) return { kind: "rows", rows, idle: true };
+      case "group": {                                                   // 고른 동물만, 위치 · 빛감지 · 소리 중 하나로 묶어서 세기
+        if (!L.col || !L.animal) return { kind: "rows", rows, idle: true };
         const m = new Map();
-        rows.forEach((r) => { const k = isNull(r[L.col]) ? "NaN" : r[L.col]; m.set(k, (m.get(k) || 0) + 1); });
-        return { kind: "series", col: L.col, items: [...m.entries()].sort((x, y) => String(x[0]).localeCompare(String(y[0]), "ko", { numeric: true })) };
+        rows.forEach((r) => { if (r["동물"] === L.animal && !isNull(r[L.col])) m.set(r[L.col], (m.get(r[L.col]) || 0) + 1); });   // pandas 처럼 빈 값 묶음은 뺀다
+        const cmp = (x, y) => (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko", { numeric: true }));
+        return { kind: "series", cols: [L.col], items: [...m.entries()].sort((a, b) => cmp(a[0], b[0])) };
       }
       case "stat": {
         if (!L.col) return { kind: "rows", rows, idle: true };
@@ -147,7 +149,7 @@ const Inv = (() => {
       case "unique": return `${T}의 ${L.col}에 어떤 값들이 있는지 모아 보기`;
       case "null": return `${T}에서 ${L.col}${josa(L.col, "(이)가")} ${L.mode === "null" ? "비어 있는" : "채워진"} 내용만 보기`;
       case "isin": return `${T}에서 ${L.col}${josa(L.col, "(이)가")} ${L.vals.join(", ")} 중 하나인 내용만 보기`;
-      case "group": return `${T}${josa(T, "(을)를")} ${L.col}별로 묶어서 세기`;
+      case "group": return `${T}에서 동물이 ${L.animal}인 내용을 ${L.col}별로 묶어서 세기`;
       case "stat": {
         const w = L.where || {};
         return w.col && w.val !== null && w.val !== undefined
@@ -179,7 +181,7 @@ const Inv = (() => {
         const vals = L.vals.filter((v) => v !== null && v !== undefined);
         return L.col && vals.length ? `${df}[ ${df}['${L.col}'].isin([${vals.map((v) => lit(L.col, v)).join(", ")}]) ]` : df;
       }
-      case "group": return L.col ? `${df}.groupby('${L.col}').size()` : df;
+      case "group": return L.col && L.animal ? `${df}[ ${condCode(df, { col: "동물", op: "eq", val: L.animal })} ].groupby('${L.col}').size()` : df;
       case "stat": {
         if (!L.col) return df;
         const w = L.where || {};
@@ -233,10 +235,68 @@ const Inv = (() => {
     t.appendChild(tb);
     return t;
   }
+  function inkTable(head, rows) {                                         // 열이 여러 개인 결과표 (값 칸은 모두 글자로 보여 준다)
+    const t = mk("table", "data-table pair");
+    const trh = mk("tr"); head.forEach((h) => trh.appendChild(mk("th", "", h)));
+    const thead = mk("thead"); thead.appendChild(trh); t.appendChild(thead);
+    const tb = mk("tbody");
+    rows.forEach((r) => { const tr = mk("tr"); r.forEach((c) => tr.appendChild(mk("td", c === "NaN" ? "na" : "", fmt(c)))); tb.appendChild(tr); });
+    t.appendChild(tb);
+    return t;
+  }
   function chips(values) {
     const list = mk("div", "value-list big");
     values.forEach((v) => list.appendChild(mk("span", "chip" + (isNull(v) ? " na" : ""), fmt(v))));
     return list;
+  }
+
+  // 눈금 그래프 (종이 위 잉크 색): 가로 x = 묶은 값, 세로 y = 줄 수. 시리즈가 둘 이상이면 같은 x 에서 나란히 그린다
+  const INK_COLORS = ["#b8432f", "#2f6fa8", "#3f8f55", "#c98a14", "#7a4aa8", "#1f8a86", "#8a6a46", "#c2557a", "#4a5568"];
+  function gridChart(xs, series, xLabel, yLabel) {
+    const W = 720, H = 330, L = 56, R = 14, T = 14, B = 78;
+    const maxV = Math.max(1, ...series.flatMap((s) => xs.map((x) => s.get(x) || 0)));
+    const step = Math.max(1, Math.ceil(maxV / 6)), top = Math.ceil(maxV / step) * step;
+    const pw = W - L - R, ph = H - T - B;
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "grid-chart", role: "img", "aria-label": `${xLabel}별 ${yLabel} 막대그래프` });
+    const Y = (v) => T + ph - (v / top) * ph;
+    for (let v = 0; v <= top; v += step) {
+      svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v === 0 ? "#2a241a" : "#cdbf96", "stroke-width": v === 0 ? 2 : 1 }));
+      svg.appendChild(svgEl("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end", "font-size": 12, fill: "#2a241a" }, String(v)));
+    }
+    svg.appendChild(svgEl("line", { x1: L, x2: L, y1: T, y2: T + ph, stroke: "#2a241a", "stroke-width": 2 }));
+    const gw = pw / xs.length, bw = Math.min(46, (gw * 0.78) / series.length);
+    const tilt = xs.length > 5 || xs.some((x) => String(x).length > 5);
+    xs.forEach((x, i) => {
+      const cx = L + gw * (i + 0.5), x0 = cx - (bw * series.length) / 2;
+      series.forEach((s, k) => {
+        const v = s.get(x) || 0; if (!v) return;
+        svg.appendChild(svgEl("rect", { x: x0 + bw * k, y: Y(v), width: Math.max(2, bw - 2), height: T + ph - Y(v), fill: s.color, stroke: "#2a241a", "stroke-width": 1.5 }));
+        svg.appendChild(svgEl("text", { x: x0 + bw * k + bw / 2 - 1, y: Y(v) - 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: "#2a241a" }, String(v)));
+      });
+      const lab = svgEl("text", { x: cx, y: T + ph + 16, "text-anchor": tilt ? "end" : "middle", "font-size": 12, fill: "#2a241a" }, fmt(x));
+      if (tilt) lab.setAttribute("transform", `rotate(-30 ${cx} ${T + ph + 16})`);
+      svg.appendChild(lab);
+    });
+    svg.appendChild(svgEl("text", { x: L + pw / 2, y: H - 6, "text-anchor": "middle", "font-size": 13, "font-weight": 800, fill: "#2a241a" }, xLabel));
+    svg.appendChild(svgEl("text", { x: 14, y: T + ph / 2, "text-anchor": "middle", "font-size": 13, "font-weight": 800, fill: "#2a241a", transform: `rotate(-90 14 ${T + ph / 2})` }, yLabel));
+    const box = mk("div", "chart-box");
+    box.appendChild(svg);
+    if (series.length > 1) {
+      const lg = mk("div", "chart-legend");
+      series.forEach((s) => { const c = mk("span", "lg-item"); const sw = mk("i", "lg-sw"); sw.style.background = s.color; c.append(sw, s.name); lg.appendChild(c); });
+      box.appendChild(lg);
+    }
+    return box;
+  }
+  // [[이름표, 값]] 에서 그래프 재료를 만든다. 이름표가 (동물, 값) 튜플이면 동물마다 한 시리즈
+  function chartOf(pairs, xLabel, yLabel) {
+    const isTup = pairs.length && pairs[0][0] && pairs[0][0].__t === "tuple" || Array.isArray(pairs[0] && pairs[0][0]);
+    if (!isTup) return gridChart(pairs.map(([k]) => k), [Object.assign(new Map(pairs), { name: yLabel, color: INK_COLORS[0] })], xLabel, yLabel);
+    const parts = (k) => (Array.isArray(k) ? k : k.items);
+    const xs = [], names = [];
+    pairs.forEach(([k]) => { const [a, x] = parts(k); if (!names.includes(a)) names.push(a); if (!xs.some((v) => v === x)) xs.push(x); });
+    const series = names.map((n, i) => { const m = new Map(); pairs.forEach(([k, v]) => { const [a, x] = parts(k); if (a === n) m.set(x, v); }); return Object.assign(m, { name: n, color: INK_COLORS[i % INK_COLORS.length] }); });
+    return gridChart(xs, series, xLabel, yLabel);
   }
 
   // ---------- 책 창: 렌즈 문장(드롭다운) + 표 + 고급 모드 ----------
@@ -361,17 +421,20 @@ const Inv = (() => {
     const render = (flash) => {
       tabs.innerHTML = "";
       types.forEach((t) => {
-        const b = mk("button", "lens-tab" + (L.conds[0].op === t.id ? " on" : ""), t.tab); b.type = "button";
+        const b = mk("button", "lens-tab" + (L.type === "cmp" && L.conds[0].op === t.id ? " on" : ""), t.tab); b.type = "button";
         b.addEventListener("click", () => {
           const c = L.conds[0];
-          if (c.op !== t.id) {
-            logNow(); c.op = t.id;
+          if (c.op !== t.id || L.type !== "cmp") {
+            logNow(); L.type = "cmp"; c.op = t.id;
             if ((t.id === "gt" || t.id === "lt") && (!ordered(c.col) || c.val === NULL)) { c.col = ordered(c.col) ? c.col : null; c.val = null; }   // 크기 비교는 순서 있는 열 · 채워진 값만
           }
           render(true);
         });
         tabs.appendChild(b);
       });
+      const gb = mk("button", "lens-tab" + (L.type === "group" ? " on" : ""), "묶어서 세기"); gb.type = "button";
+      gb.addEventListener("click", () => { if (L.type !== "group") { logNow(); L.type = "group"; } render(true); });
+      tabs.appendChild(gb);
       line.innerHTML = "";
       const T = table.title;
       if (L.type === "cmp") {
@@ -391,7 +454,8 @@ const Inv = (() => {
         });
         line.append(txt("중 하나인 내용만 보기"));
       } else if (L.type === "group") {
-        line.append(txt(`${T}${josa(T, "(을)를")}`), pickCol(L.col, (v) => { L.col = v; render(true); }), txt("별로 묶어서 세기"));
+        line.append(txt(`${T}에서 동물이`), dropdown(columnValues(table, "동물").filter((it) => it.value !== NULL), L.animal, "동물 고르기", (v) => { L.animal = v; render(true); }, "val"), txt("인 내용을"),
+          dropdown(asItems(GROUP_COLS), L.col, "열 고르기", (v) => { L.col = v; render(true); }, "col"), txt("별로 묶어서 세기"));
       } else if (L.type === "stat") {
         const w = L.where || (L.where = { col: null, val: null });
         line.append(txt(`${T}에서`),
@@ -405,13 +469,13 @@ const Inv = (() => {
       }
       const res = runLens(table, L);
       drawResult(res);
-      clear.disabled = res.idle && !L.col && !L.conds.some((c) => c.col) && !L.vals.some((v) => v !== null);
+      clear.disabled = res.idle && !L.col && !L.animal && !L.conds.some((c) => c.col) && !L.vals.some((v) => v !== null);
       if (flash) { box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash"); }
     };
 
     // 왼쪽 책: 전체 기록을 펼친 책 2쪽씩 (떼어 간 포스트잇 자리는 점선)
     const showSpread = () => {
-      box.innerHTML = "";
+      box.innerHTML = ""; box.classList.remove("series-view");
       const last = Math.max(0, Math.ceil(pages.length / 2) - 1);
       spread = Math.min(spread, last);
       pages.slice(spread * 2, spread * 2 + 2).forEach((pg, i) => box.appendChild(pageEl(table, pg, spread * 2 + i + 1, taken)));
@@ -424,8 +488,30 @@ const Inv = (() => {
     next.addEventListener("click", () => { spread += 1; Sfx.click(); showSpread(); });
 
     // 필터에 맞는 포스트잇만 밝게, 나머지는 흐리게
+    // 묶어서 세기: 책 자리에 결과표 (pandas Series 처럼). 버튼으로 막대그래프로 바꿔 본다
+    let chartOn = false;
+    const showSeries = (res) => {
+      box.innerHTML = ""; box.classList.add("series-view");
+      const page = mk("article", "book-page series-page");
+      const head = mk("div", "series-head");
+      head.appendChild(mk("p", "series-title", `${L.animal} · ${L.col}별 줄 수 · ${res.items.length}묶음`));
+      const tog = mk("button", "primary", chartOn ? "표로 보기" : "그래프로 시각화하기"); tog.type = "button";
+      tog.addEventListener("click", () => { chartOn = !chartOn; Sfx.click(); showSeries(res); });
+      head.appendChild(tog);
+      page.appendChild(head);
+      if (chartOn) page.appendChild(chartOf(res.items, L.col, "줄 수"));
+      else { const sc = mk("div", "table-scroll"); sc.appendChild(inkTable([L.col, "줄 수"], res.items)); page.appendChild(sc); }
+      page.appendChild(mk("p", "series-code", chartOn ? `${lensCode(table, L)}.plot.bar()` : lensCode(table, L)));
+      box.appendChild(page);
+      pageNo.textContent = "묶어서 세기 결과"; prev.disabled = true; next.disabled = true;
+    };
     const drawResult = (res) => {
       taken = null;
+      if (res.kind === "series") {
+        count.textContent = `${table.rows.length}줄 → ${res.items.length}묶음`;
+        showSeries(res);
+        return;
+      }
       if (res.idle) {
         count.textContent = `전체 ${res.rows.length}줄 · ${pages.length}쪽`;
       } else {
@@ -438,8 +524,8 @@ const Inv = (() => {
     };
 
     clear.addEventListener("click", () => {
-      logNow();
-      Object.assign(L, { conds: [{ col: null, op: "eq", val: null }], join: "and", col: null, mode: "null", vals: [null, null, null], fn: "max", where: { col: null, val: null } });
+      logNow(); chartOn = false;
+      Object.assign(L, { animal: null, conds: [{ col: null, op: "eq", val: null }], join: "and", col: null, mode: "null", vals: [null, null, null], fn: "max", where: { col: null, val: null } });
       render(true);
     });
     render();
@@ -483,7 +569,14 @@ const Inv = (() => {
       const sc = mk("div", "table-scroll"); sc.appendChild(rowsTable(v.cols, v.rows.slice(0, 200), true)); wrap.appendChild(sc);
     } else if (kind === "series") {
       wrap.appendChild(mk("p", "py-cap", `열(Series) · ${v.name || ""} · 길이 ${v.vals.length}` + (v.vals.length > 200 ? " (앞 200개만 보여요)" : "")));
-      const sc = mk("div", "table-scroll"); sc.appendChild(pairTable([v.indexName || "", v.name || "값"], v.vals.slice(0, 200).map((x, i) => [v.idx[i], isNull(x) ? "NaN" : x]))); wrap.appendChild(sc);
+      const sc = mk("div", "table-scroll");
+      if (Array.isArray(v.indexName)) sc.appendChild(inkTable([...v.indexName, v.name || "값"], v.vals.slice(0, 200).map((x, i) => [...v.idx[i].items, isNull(x) ? "NaN" : x])));
+      else sc.appendChild(pairTable([v.indexName || "", v.name || "값"], v.vals.slice(0, 200).map((x, i) => [v.idx[i], isNull(x) ? "NaN" : x])));
+      wrap.appendChild(sc);
+    } else if (kind === "chart") {
+      const multi = Array.isArray(v.s.indexName);
+      wrap.appendChild(mk("p", "py-cap", `막대그래프 · ${multi ? v.s.indexName.join(", ") : v.s.indexName || v.s.name || ""}`));
+      wrap.appendChild(chartOf(v.s.idx.map((k, i) => [k, v.s.vals[i]]), multi ? v.s.indexName[1] : v.s.indexName || "", v.s.name || "값"));
     } else if (kind === "list") {
       wrap.appendChild(mk("p", "py-cap", `목록 · ${v.length}개`));
       wrap.appendChild(chips(v));
@@ -495,7 +588,7 @@ const Inv = (() => {
 
   // 쓴 필터링 하나를 game.js 로 넘긴다: { table, code, sentence, result }
   function logLens(table, L, res) {
-    const snap = JSON.parse(JSON.stringify({ type: L.type, conds: L.conds.filter(condReady), join: L.join, col: L.col, mode: L.mode, vals: L.vals.filter((v) => v !== null), fn: L.fn, where: L.where }));
+    const snap = JSON.parse(JSON.stringify({ type: L.type, animal: L.animal, conds: L.conds.filter(condReady), join: L.join, col: L.col, mode: L.mode, vals: L.vals.filter((v) => v !== null), fn: L.fn, where: L.where }));
     const result = res.kind === "rows" ? `${res.rows.length}줄` : res.kind === "values" ? `${res.values.length}가지` : res.kind === "series" ? `${res.items.length}묶음` : res.kind === "stat" ? String(res.value) : "";
     if (onLens) onLens({ table: table.key, code: lensCode(table, snap), sentence: lensSentence(table, snap), result });
   }
