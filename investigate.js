@@ -11,6 +11,7 @@ const Inv = (() => {
   const NUMERIC = ["소리"];                       // 숫자 열
   const ORDERED = ["호수", "출입시간", "배달도착날짜", "배달주문날짜"];   // 순서가 있는 글자 열 (크기 비교 가능)
   const GROUP_COLS = ["위치", "빛감지", "소리"];   // 묶어서 세기에서 고를 수 있는 열 (동물은 늘 먼저 묶는다)
+  const ALL = "전체";            // 묶어서 세기에서 동물 전체를 뜻하는 보기
   const NULL = "비어 있음";      // 드롭다운에서 빈 값(NaN)을 뜻하는 보기
 
   let drafts = {};               // 장부마다 마지막으로 쓰던 필터링 문장 (창을 닫았다 열어도 남는다)
@@ -103,7 +104,7 @@ const Inv = (() => {
       case "group": {                                                   // 고른 동물만, 위치 · 빛감지 · 소리 중 하나로 묶어서 세기
         if (!L.col || !L.animal) return { kind: "rows", rows, idle: true };
         const m = new Map();
-        rows.forEach((r) => { if (r["동물"] === L.animal && !isNull(r[L.col])) m.set(r[L.col], (m.get(r[L.col]) || 0) + 1); });   // pandas 처럼 빈 값 묶음은 뺀다
+        rows.forEach((r) => { if ((L.animal === ALL || r["동물"] === L.animal) && !isNull(r[L.col])) m.set(r[L.col], (m.get(r[L.col]) || 0) + 1); });   // pandas 처럼 빈 값 묶음은 뺀다
         const cmp = (x, y) => (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko", { numeric: true }));
         return { kind: "series", cols: [L.col], items: [...m.entries()].sort((a, b) => cmp(a[0], b[0])) };
       }
@@ -149,7 +150,7 @@ const Inv = (() => {
       case "unique": return `${T}의 ${L.col}에 어떤 값들이 있는지 모아 보기`;
       case "null": return `${T}에서 ${L.col}${josa(L.col, "(이)가")} ${L.mode === "null" ? "비어 있는" : "채워진"} 내용만 보기`;
       case "isin": return `${T}에서 ${L.col}${josa(L.col, "(이)가")} ${L.vals.join(", ")} 중 하나인 내용만 보기`;
-      case "group": return `${T}에서 동물이 ${L.animal}인 내용을 ${L.col}별로 묶어서 세기`;
+      case "group": return L.animal === ALL ? `${T} 전체를 ${L.col}별로 묶어서 세기` : `${T}에서 동물이 ${L.animal}인 내용을 ${L.col}별로 묶어서 세기`;
       case "stat": {
         const w = L.where || {};
         return w.col && w.val !== null && w.val !== undefined
@@ -181,7 +182,7 @@ const Inv = (() => {
         const vals = L.vals.filter((v) => v !== null && v !== undefined);
         return L.col && vals.length ? `${df}[ ${df}['${L.col}'].isin([${vals.map((v) => lit(L.col, v)).join(", ")}]) ]` : df;
       }
-      case "group": return L.col && L.animal ? `${df}[ ${condCode(df, { col: "동물", op: "eq", val: L.animal })} ].groupby('${L.col}').size()` : df;
+      case "group": return !L.col || !L.animal ? df : L.animal === ALL ? `${df}.groupby('${L.col}').size()` : `${df}[ ${condCode(df, { col: "동물", op: "eq", val: L.animal })} ].groupby('${L.col}').size()`;
       case "stat": {
         if (!L.col) return df;
         const w = L.where || {};
@@ -265,7 +266,7 @@ const Inv = (() => {
     }
     svg.appendChild(svgEl("line", { x1: L, x2: L, y1: T, y2: T + ph, stroke: "#2a241a", "stroke-width": 2 }));
     const gw = pw / xs.length, bw = Math.min(46, (gw * 0.78) / series.length);
-    const tilt = xs.length > 5 || xs.some((x) => String(x).length > 5);
+    const tilt = xs.length > 12 || xs.some((x) => String(x).length > 3);
     xs.forEach((x, i) => {
       const cx = L + gw * (i + 0.5), x0 = cx - (bw * series.length) / 2;
       series.forEach((s, k) => {
@@ -289,7 +290,11 @@ const Inv = (() => {
     return box;
   }
   // [[이름표, 값]] 에서 그래프 재료를 만든다. 이름표가 (동물, 값) 튜플이면 동물마다 한 시리즈
-  function chartOf(pairs, xLabel, yLabel) {
+  function chartOf(pairs, xLabel, yLabel, fill) {
+    if (fill && pairs.length && pairs.every(([k]) => typeof k === "number")) {                  // 숫자 열(소리): 빈 값도 0 으로 보여 튀는 값이 떨어져 보이게
+      const have = new Map(pairs), lo = Math.min(...have.keys()), hi = Math.max(...have.keys());
+      pairs = []; for (let v = lo; v <= hi; v++) pairs.push([v, have.get(v) || 0]);
+    }
     const isTup = pairs.length && pairs[0][0] && pairs[0][0].__t === "tuple" || Array.isArray(pairs[0] && pairs[0][0]);
     if (!isTup) return gridChart(pairs.map(([k]) => k), [Object.assign(new Map(pairs), { name: yLabel, color: INK_COLORS[0] })], xLabel, yLabel);
     const parts = (k) => (Array.isArray(k) ? k : k.items);
@@ -316,6 +321,7 @@ const Inv = (() => {
   // 같은 주민(who)의 줄끼리 한 페이지로. 미등록은 호수별로 한 페이지. 순서는 주민 명부 순, 미등록은 맨 뒤
   function pagesOf(rows) {
     const map = new Map();
+    RESIDENTS.forEach((x) => map.set(x.key, { who: x.key, first: { 호수: x.room, 동물: x.animal }, rows: [] }));   // 기록이 아직 없어도 주민 페이지는 처음부터 있다
     rows.forEach((r) => {
       const key = r.who || "?" + (r.호수 ?? "") + (r.동물 ?? "");
       if (!map.has(key)) map.set(key, { who: r.who, first: r, rows: [] });
@@ -454,7 +460,7 @@ const Inv = (() => {
         });
         line.append(txt("중 하나인 내용만 보기"));
       } else if (L.type === "group") {
-        line.append(txt(`${T}에서 동물이`), dropdown(columnValues(table, "동물").filter((it) => it.value !== NULL), L.animal, "동물 고르기", (v) => { L.animal = v; render(true); }, "val"), txt("인 내용을"),
+        line.append(txt(`${T}에서 동물이`), dropdown([{ value: ALL, label: ALL }, ...columnValues(table, "동물").filter((it) => it.value !== NULL)], L.animal, "동물 고르기", (v) => { L.animal = v; render(true); }, "val"), txt("인 내용을"),
           dropdown(asItems(GROUP_COLS), L.col, "열 고르기", (v) => { L.col = v; render(true); }, "col"), txt("별로 묶어서 세기"));
       } else if (L.type === "stat") {
         const w = L.where || (L.where = { col: null, val: null });
@@ -494,12 +500,12 @@ const Inv = (() => {
       box.innerHTML = ""; box.classList.add("series-view");
       const page = mk("article", "book-page series-page");
       const head = mk("div", "series-head");
-      head.appendChild(mk("p", "series-title", `${L.animal} · ${L.col}별 줄 수 · ${res.items.length}묶음`));
+      head.appendChild(mk("p", "series-title", `${L.animal === ALL ? "전체 동물" : L.animal} · ${L.col}별 줄 수 · ${res.items.length}묶음`));
       const tog = mk("button", "primary", chartOn ? "표로 보기" : "그래프로 시각화하기"); tog.type = "button";
       tog.addEventListener("click", () => { chartOn = !chartOn; Sfx.click(); showSeries(res); });
       head.appendChild(tog);
       page.appendChild(head);
-      if (chartOn) page.appendChild(chartOf(res.items, L.col, "줄 수"));
+      if (chartOn) page.appendChild(chartOf(res.items, L.col, "줄 수", true));
       else { const sc = mk("div", "table-scroll"); sc.appendChild(inkTable([L.col, "줄 수"], res.items)); page.appendChild(sc); }
       page.appendChild(mk("p", "series-code", chartOn ? `${lensCode(table, L)}.plot.bar()` : lensCode(table, L)));
       box.appendChild(page);
