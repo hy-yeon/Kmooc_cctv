@@ -732,7 +732,6 @@ button.pickchip:not(.thumb) .pc-name { font-size: .95rem; }
 .book-page.series-page, .book-page.series-page:only-child { flex: none; width: 100%; min-height: 100%; margin: 0; border-radius: 4px; padding: 16px 22px 24px; }
 .series-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .series-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: #2a241a; }
-.series-code { margin: 12px 0 0; font-family: ui-monospace, Consolas, monospace; font-size: .9rem; color: #6b3f1d; }
 .series-page .data-table { background: rgba(255, 252, 240, .55); color: #2a241a; width: auto; min-width: 360px; }
 .series-page .data-table th { background: rgba(120, 85, 35, .22); color: #2a241a; border-color: #8a7a55; position: static; }
 .series-page .data-table td { border-color: #b8a878; }

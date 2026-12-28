@@ -9,7 +9,7 @@
 //   desc   : 사건 처리 창의 상황 설명
 //   ledger : 확인할 장부 힌트
 //   answer : 정답 행동 "record" | "broadcast" | "nothing" | "report" | "light"  (ACTIONS 참고)
-//   why    : 처리 뒤 해설,  lens: 정답에 쓸 만한 필터링 (해설에 보여 준다)
+//   why    : 처리 뒤 해설,  lens: 정답에 쓸 만한 필터링 (해설에 보여 준다. 문장 꼴을 바꾸면 investigate.js 의 codeOf 도 고친다)
 //   entry : 사건이 뜰 때 장부에 붙는 단서 기록. dt = 사건 몇 분 전
 // ============================================================
 
@@ -35,7 +35,7 @@ const CAMS = [
 const RULES = [
   { act: "report",    text: "출입표에 없는 동물을 발견할 시" },
   { act: "nothing",   text: "장부 내용과 CCTV 화면이 일치할 시" },
-  { act: "record",    text: "주민이 날짜 상관없이 같은 장소에 5번 방문하였거나, 나간 기록만 있는데 건물 안에 보일 시" },
+  { act: "record",    text: "주민이 날짜 상관없이 같은 장소에 5번 방문하였거나,\n나간 기록만 있는데 건물 안에 보일 시" },
   { act: "broadcast", text: "빛감지가 강함이거나 소리가 평소보다 클 시" },
   { act: "light",     text: "그림자와 같은 신원 파악 미상인 것이 보일 시" },
 ];

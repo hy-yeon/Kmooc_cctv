@@ -192,6 +192,17 @@ const Inv = (() => {
     return df;
   }
 
+  // events.js 의 lens 문장("출입표에서 위치가 2F 복도와 같은 내용만 보기")을 실제 코드로. 모르는 꼴이면 빈 글자
+  function codeOf(sentence) {
+    const col = "(위치|빛감지|소리|호수|동물)", cmp = (c, op, v) => lensCode(TABLES[0], { type: "cmp", conds: [{ col: c, op, val: c === "소리" ? Number(v) : v }] });
+    let t = sentence.match(new RegExp(`${col}[이가] (.+)[과와] 같은`));
+    if (t) return cmp(t[1], "eq", t[2]);
+    t = sentence.match(new RegExp(`${col}[이가] (.+)보다 (큰|작은)`));
+    if (t) return cmp(t[1], t[3] === "큰" ? "gt" : "lt", t[2]);
+    t = sentence.match(new RegExp(`${col} 칸을`));
+    return t ? lensCode(TABLES[0], { type: "unique", col: t[1] }) : "";
+  }
+
   const TYPE_EXPLAIN = {
     cmp: [["df['열'] == 값", "열의 값이 같은지 줄마다 검사해요. 다르면 !=, 크거나 같으면 >=, 작거나 같으면 <= 예요."],
           ["(조건1) & (조건2)", "& 는 '이고', | 는 '이거나'예요. 조건마다 괄호로 묶어요."],
@@ -260,7 +271,7 @@ const Inv = (() => {
   const POSTIT = {
     entry: { main: "출입시간", rest: ["위치", "빛감지", "소리"] },
   };
-  // 같은 주민(who)의 줄끼리 한 페이지로. 미등록은 호수별로 한 페이지. 순서는 주민 명부 순, 미등록은 맨 뒤
+  // 같은 주민(who)의 줄끼리 한 페이지로. 미등록은 호수별로 한 페이지. 순서는 호수 순(같은 호수는 명부 순), 호수가 빈 페이지는 맨 뒤
   function pagesOf(rows) {
     const map = new Map();
     RESIDENTS.forEach((x) => map.set(x.key, { who: x.key, first: { 호수: x.room, 동물: x.animal }, rows: [] }));   // 기록이 아직 없어도 주민 페이지는 처음부터 있다
@@ -269,8 +280,8 @@ const Inv = (() => {
       if (!map.has(key)) map.set(key, { who: r.who, first: r, rows: [] });
       map.get(key).rows.push(r);
     });
-    if (![...map.keys()].some((k) => k[0] === "?")) map.set("?", { who: null, first: {}, rows: [] });   // NaN 페이지는 늘 맨 뒤에 있다(기록이 없어도)
-    const order = (p) => (p.who ? RESIDENTS.findIndex((x) => x.key === p.who) : 999);
+    if (!map.has("?")) map.set("?", { who: null, first: {}, rows: [] });   // NaN 페이지는 늘 맨 뒤에 있다(기록이 없어도)
+    const order = (p) => Number(p.first.호수) || 999;
     return [...map.values()].sort((a, b) => order(a) - order(b));
   }
 
@@ -449,7 +460,6 @@ const Inv = (() => {
       page.appendChild(head);
       if (chartOn) page.appendChild(barChart(res.items, L.col, "줄 수"));
       else { const sc = mk("div", "table-scroll"); sc.appendChild(inkTable([L.col, "줄 수"], res.items)); page.appendChild(sc); }
-      page.appendChild(mk("p", "series-code", chartOn ? `${lensCode(table, L)}.plot.bar()` : lensCode(table, L)));
       box.appendChild(page);
       pageNo.textContent = "묶어서 세기 결과"; prev.disabled = true; next.disabled = true;
     };
@@ -488,5 +498,5 @@ const Inv = (() => {
 
   function reset() { drafts = {}; }
 
-  return { openBook, reset, set onLens(fn) { onLens = fn; } };
+  return { openBook, reset, codeOf, set onLens(fn) { onLens = fn; } };
 })();

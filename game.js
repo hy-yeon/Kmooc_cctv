@@ -525,8 +525,8 @@ function coffee() {
   if (!G || !G.running || G.over) return;
   const wait = Math.ceil(G.coffeeAt + CFG.COFFEE_CD - G.min);
   if (wait > 0) { Sfx.click(); toast(`커피가 아직 뜨거워요. ${wait}분 뒤에 마실 수 있어요.`); return; }
-  const m = openModal({ title: "커피 한 잔 · 떨리는 손", cls: "coffee-win" });
-  m.body.appendChild(mk("p", "hint", `잔이 기울면 반대쪽을 꾹 눌러 바로잡으세요 (◀ ▶ 방향키도 돼요). ${CFG.CUP_SEC}초 동안 커피를 많이 남길수록 피로도가 더 내려가고, 다 쏟으면 효과가 없어요. 피곤할수록 손이 더 떨려요.`));
+  const m = openModal({ title: "커피 한 잔 마시기", cls: "coffee-win" });
+  m.body.appendChild(mk("p", "hint", `잔이 기울면 반대쪽을 눌러서 균형을 맞추세요! 피로도가 많이 쌓여있는 상태일수록 균형 잡기가 더 어려워요.`));
   const stage = mk("div", "cup-stage");
   stage.innerHTML = `<svg viewBox="-14 -20 92 92" aria-hidden="true"><ellipse class="cup-puddle" cx="24" cy="60" rx="0" ry="3" fill="#5a2f17"/><g class="cup-body"><clipPath id="cup-in"><rect x="4" y="5" width="40" height="49"/></clipPath><g clip-path="url(#cup-in)"><g class="cup-coffee"><rect x="-40" y="0" width="130" height="90" fill="#4a2814"/><rect x="-40" y="0" width="130" height="2" fill="#b87a42"/><rect x="-40" y="2" width="130" height="3" fill="#6b3d20"/></g></g><image href="art/cupglass.png" width="64" height="60"/></g></svg>`;
   const go = mk("button", "primary big", "마시기 ▶"); go.type = "button";
@@ -638,7 +638,10 @@ function drawPour(c, s, line) {
   for (let x = -half - 8; x < half + 8; x += 6) r(cx + x, ly, 4, 2, "#ff4a3d");
   s.drops.forEach((d) => { const f = (s.t - d.at) / CFG.POUR_FALL, end = Math.abs(d.x - s.cup) <= CFG.BOWL_HALF ? level : 114, y = 25 + (end - 25) * f * f; r(X(d.x) - 2, y, 4, 7, "#8fd0e6"); r(X(d.x) - 2, y, 1, 7, "#e6fbff"); });
   const y = s.flow ? 3 : 0;                                        // 부을 때 주전자를 낮춘다
-  r(kx + 17, 22 + y, 24, 8, "#101a20"); r(kx + 17, 22 + y, 24 * s.tank / s.full, 8, "#4fa8d8"); r(kx + 17, 22 + y, 24 * s.tank / s.full, 2, "#a8e2f6");   // 남은 물
+const wh = 17 * s.tank / s.full, wy = 36 + y - wh;               // 주전자 유리창(24 × 17칸)에 비친 남은 물. 위에서부터 줄어든다
+  r(kx + 18, 19 + y, 24, 17, "#101a20"); r(kx + 18, wy, 24, wh, "#3f9bd0");
+  if (wh > 1) for (let i = 0; i < 24; i += 3) r(kx + 18 + i, wy + (Math.sin(s.t * 6 + i) > 0 ? 1 : 0), 3, 1, "#c9f1ff");       // 찰랑이는 물 윗면
+  for (let i = 1; i < 4; i++) r(kx + 38, 19 + y + i * 4, 4, 1, "#e9dfb0");                                                     // 눈금
   pic("kettle", kx - 4, 1 + y);
 }
 
@@ -647,8 +650,8 @@ function ramen() {
   if (G.ramen === "eaten") { Sfx.click(); toast("컵라면은 하나뿐이었어요."); return; }
   if (G.ramen) { eatRamen(); return; }
   const line = 60 + Math.random() * 25;                            // 표시선 높이(%)는 매번 다르다
-  const m = openModal({ title: "컵라면 · 흔들리는 주전자", cls: "ramen-win" });
-  m.body.appendChild(mk("p", "hint", `주전자를 좌우로 움직이며 꾹 누르면 물이 나와요 (방향키 + 스페이스도 돼요). 물이 조금 늦게 떨어지니 컵이 가는 쪽을 노리세요. ${CFG.POUR_SEC}초 안에 빨간 점선까지 채우고 뚜껑을 덮어요. 맞으면 피로도 −${CFG.RAMEN_GOOD}, 적으면 짜고 많으면 싱거워서 +${CFG.RAMEN_BAD}. 근무당 한 번뿐이에요.`));
+  const m = openModal({ title: "컵라면 야식 먹기", cls: "ramen-win" });
+  m.body.appendChild(mk("p", "hint", `마우스 클릭을 꾹 누르면 물이 나와요. 빨간 점선까지 물을 채워야해요. 딱 알맞은 물 양은 피로도 -${CFG.RAMEN_GOOD}, 물이 적거나 너무 많으면 맛이 없어져서 피로도가 오히려 쌓여요 (+${CFG.RAMEN_BAD}).`));
   const cv = mk("canvas", "ramen-stage"); cv.width = 220; cv.height = 125; cv.tabIndex = 0;
   cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "움직이는 컵라면과 주전자");
   const lid = mk("button", "primary big", "뚜껑 덮기 ▶"); lid.type = "button"; lid.disabled = true;
@@ -725,7 +728,7 @@ const DECOYS = {
 const px = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
 
 function ghostSvg(g) {
-  const K = "#1a1330", c = g.hc, o = g.oc;
+  const K = "#0b1413", c = g.hc, o = g.oc;
   const eyes = {
     dot: px(4, 6, 2, 3, K) + px(10, 6, 2, 3, K),
     wide: px(3, 6, 3, 3, K) + px(10, 6, 3, 3, K),
@@ -750,22 +753,16 @@ function ghostSvg(g) {
     candle: px(17, 8, 4, 7, "#f3ead0") + px(18, 4, 2, 4, o) + (o === "#ffb347" ? px(18, 6, 2, 2, "#fff") : ""),
     mug: px(16, 8, 6, 6, o) + px(22, 9, 2, 4, o) + px(17, 8, 4, 1, "#5a3a2a"),
   }[g.hold] || "";
-  return `<path d="M3 1H5V0H11V1H13V4H16V18H13V16H10V18H6V16H3V18H0V4H3Z" fill="${g.c}" stroke="${K}" stroke-width="2" paint-order="stroke"/>${eyes}`
-    + (g.scarf ? px(0, 11, 16, 3, g.scarf) + px(10, 13, 3, 4, g.scarf) : "") + hat + hold;
+  const extra = (g.scarf ? px(0, 11, 16, 3, g.scarf) + px(10, 13, 3, 4, g.scarf) : "") + hat + hold;
+  const shade = px(3, 2, 2, 2, "#fff") + px(1, 5, 1, 8, "#fff") + px(5, 1, 5, 1, "#fff") + px(14, 5, 2, 13, K) + px(12, 2, 1, 2, K) + px(6, 15, 4, 1, K) + px(1, 15, 2, 1, K);
+  return `<path d="M3 1H5V0H11V1H13V4H16V18H13V16H10V18H6V16H3V18H0V4H3Z" fill="${g.c}" stroke="${K}" stroke-width="2" paint-order="stroke"/><g opacity=".28">${shade}</g>${eyes}`
+    + (g.eyes === "glasses" || g.eyes === "one" || g.eyes === "cry" ? "" : px(2, 10, 2, 1, "#e08a7a") + px(12, 10, 2, 1, "#e08a7a"))   // 볼
+    + `<g stroke="${K}" stroke-width="2">${extra}</g>${extra}`;                                                                          // 물건도 외곽선 먼저
 }
 
-// 가구: [너비, 높이, 그림]. 왼쪽 위가 (0, 0)
-const DREAM_PROPS = [
-  [36, 46, () => px(0, 0, 36, 46, "#4a3360") + [3, 17, 31].map((y) => px(3, y, 30, 12, "#171029") + [3, 7, 12, 16, 21, 25, 29].map((x) => px(x, y + pick([1, 2, 4]), 3, 11, pick(["#7a3f5c", "#3f5a7a", "#6a5a3f", "#3f7a6a", "#54407a"]))).join("")).join("")],
-  [34, 32, () => px(0, 0, 34, 24, "#4b4a6b") + px(3, 3, 28, 17, "#141c30") + [5, 9, 13, 17].map((y) => px(3, y, 28, 1, "#22304e")).join("") + px(28, 21, 3, 2, "#c0475a") + px(14, 24, 6, 5, "#3a3957") + px(7, 29, 20, 3, "#3a3957")],
-  [46, 24, () => px(0, 0, 4, 24, "#5a3f6e") + px(42, 6, 4, 18, "#5a3f6e") + px(4, 8, 38, 10, "#54619a") + px(5, 5, 11, 6, "#cfd6ec") + px(18, 8, 24, 3, "#7683bd") + px(4, 18, 38, 3, "#4a3360")],
-  [16, 38, () => px(3, 0, 10, 3, "#8a6394") + px(1, 3, 14, 8, "#8a6394") + px(4, 11, 8, 1, "#ffe9a8") + px(7, 11, 2, 24, "#4f3659") + px(3, 35, 10, 3, "#4f3659")],
-  [26, 34, () => px(0, 0, 26, 34, "#4b4a6b") + [3, 13, 23].map((y) => px(3, y, 20, 9, "#5d5c80") + px(10, y + 4, 6, 1, "#25243c")).join("")],
-  [30, 20, () => px(0, 2, 18, 18, "#6b5170") + px(0, 2, 18, 3, "#86688c") + px(7, 2, 3, 18, "#8f7a78") + px(16, 8, 14, 12, "#5d4663") + px(16, 8, 14, 2, "#77597e")],
-  [18, 44, () => px(1, 0, 16, 44, "#573a4c") + px(3, 3, 12, 12, "#d8cfae") + px(8, 5, 2, 5, "#1a1330") + px(8, 8, 5, 2, "#1a1330") + px(5, 19, 8, 18, "#24182e") + px(8, 19, 2, 11, "#a98a4a") + px(7, 29, 4, 4, "#a98a4a")],
-  [22, 30, () => px(6, 0, 10, 7, "#3f6b5c") + px(0, 5, 11, 8, "#355c50") + px(10, 7, 12, 8, "#4a7a68") + px(4, 12, 14, 6, "#3f6b5c") + px(5, 19, 12, 11, "#8a4a50") + px(4, 18, 14, 3, "#a35a60")],
-  [40, 16, () => px(6, 4, 28, 12, "#5a4f86") + px(0, 8, 40, 8, "#5a4f86") + px(12, 0, 14, 6, "#5a4f86") + px(12, 1, 10, 2, "#7468a5") + px(4, 9, 8, 2, "#7468a5")],
-];
+// 가구: [너비, 높이, art/dream.png 안의 왼쪽 위치]. 그림은 외곽선 때문에 사방 1칸씩 더 크다
+const DREAM_PROPS = [[36, 46, 0], [34, 32, 38], [46, 24, 74], [16, 38, 122], [26, 34, 140], [30, 20, 168], [18, 44, 200], [22, 30, 220], [40, 16, 244]];
+const propSvg = (i) => `<svg x="-1" y="-1" width="${i.w + 2}" height="${i.h + 2}" viewBox="${i.sx} 0 ${i.w + 2} ${i.h + 2}"><image href="art/dream.png" width="286" height="48"/></svg>`;
 
 // 줄줄이 유령과 가구를 채우고, 덜 가려진 자리에 찾을 후보를 넣는다. 돌려주는 값 = { svg, goals }
 function makeDream() {
@@ -775,8 +772,8 @@ function makeDream() {
     for (let x = rnd(-6, 6); x < DREAM.w - 18;) {
       const y = base + rnd(-4, 4);
       if (Math.random() < 0.2) {
-        const [w, h, draw] = pick(DREAM_PROPS);
-        items.push({ x, y: y - h, w, h, base: y, draw }); x += w + rnd(1, 5);
+        const [w, h, sx] = pick(DREAM_PROPS);
+        items.push({ x, y: y - h, w, h, base: y, sx }); x += w + rnd(1, 5);
       } else {
         items.push({ x, y: y - 18, ghost: {}, base: y }); x += rnd(22, 30);
       }
@@ -808,10 +805,10 @@ function makeDream() {
       if (Math.random() < 0.4) [g.hold, g.oc] = pick(DECOYS.hold);
       if (Math.random() < 0.15) g.scarf = pick(DECOYS.scarf);
     }
-    i.ghost.c = pick(["#a79ed0", "#9288be", "#b9b1dc", "#8f97c4"]);
+    i.ghost.c = pick(["#b7cfc0", "#9dbdb4", "#cfd8bf", "#a3b9c4"]);
   });
-  const sky = px(0, 0, DREAM.w, DREAM.h, "#2b2148") + Array.from({ length: 60 }, () => px(rnd(0, DREAM.w), rnd(0, DREAM.h), rnd(20, 70), rnd(4, 14), pick(["#33285a", "#251c40", "#30264f"]))).join("");
-  const svg = `<svg viewBox="0 0 ${DREAM.w} ${DREAM.h}" shape-rendering="crispEdges" role="img" aria-label="유령이 가득한 꿈속">${sky}${items.map((i) => `<g transform="translate(${i.x} ${i.y})">${i.ghost ? ghostSvg(i.ghost) : i.draw()}</g>`).join("")}</svg>`;
+  const sky = `<image href="art/dreambg.png" width="${DREAM.w}" height="${DREAM.h}"/>`;
+  const svg = `<svg viewBox="0 0 ${DREAM.w} ${DREAM.h}" shape-rendering="crispEdges" role="img" aria-label="유령이 가득한 꿈속">${sky}${items.map((i) => `<g transform="translate(${i.x} ${i.y})">${i.ghost ? ghostSvg(i.ghost) : propSvg(i)}</g>`).join("")}</svg>`;
   return { svg, goals };
 }
 
@@ -821,8 +818,8 @@ function nap() {
     : G.active.length ? "처리할 사건이 남아 있어서 잘 수 없어요."
     : G.min > CFG.NAP_LAST ? "퇴근이 얼마 남지 않았어요. 지금 자면 안 돼요." : "";
   if (no) { Sfx.click(); toast(no); return; }
-  const m = openModal({ title: "몰래 쪽잠 · 숨은 악령 찾기", cls: "nap-win", pause: true });
-  m.body.appendChild(mk("p", "hint", `그림을 끌어서 움직이며 유령들 사이에 숨은 악령 ${CFG.NAP_GHOSTS}마리를 ${CFG.NAP_SEC}초 안에 찾아 누르세요. 생김새는 아래 악령 목록에 있어요. 틀리면 ${CFG.NAP_WRONG_SEC}초가 줄어요. 모두 찾으면 피로도 0, 일부만 찾으면 −${CFG.NAP_SOME}, 하나도 못 찾으면 +${CFG.NAP_BAD}. 오늘 밤 한 번만, ${CFG.NAP_MIN}분 동안 자요.`));
+  const m = openModal({ title: "몰래 쪽잠자기", cls: "nap-win", pause: true });
+  m.body.appendChild(mk("p", "hint", `마우스로 드래그하여 그림을 상하좌우로 움직이세요! ${CFG.NAP_SEC}초 안에 악령 ${CFG.NAP_GHOSTS}마리를 찾아 누르면 피로도가 0, 하나만 찾으면 -${CFG.NAP_SOME}, 하나도 못 찾으면 악몽을 꿉니다 (+${CFG.NAP_BAD})!`));
   const stage = mk("div", "nap-stage");
   const go = mk("button", "primary big", "잠들기 ▶"); go.type = "button";
   const list = mk("ul", "nap-list");
@@ -864,7 +861,7 @@ function nap() {
     if (found.has(i)) return;
     if (i >= 0) {
       found.add(i); Sfx.hit();
-      svg.insertAdjacentHTML("beforeend", `<rect x="${goals[i].x - 4}" y="${goals[i].y - 11}" width="33" height="32" fill="none" stroke="#fd6" stroke-width="2"/>`);
+      svg.insertAdjacentHTML("beforeend", `<rect x="${goals[i].x - 4}" y="${goals[i].y - 11}" width="33" height="32" fill="rgba(255,181,71,.22)" stroke="#ffb547" stroke-width="2"/>`);
       list.children[i].classList.add("found");
       if (found.size >= goals.length) { end(); return; }
     } else {
@@ -1055,6 +1052,54 @@ function historySvg() {
   return svg;
 }
 
+// 정답 해설: 위쪽 버튼으로 사건을 골라 한 건씩 본다.
+// events.js 의 why 는 "근거 문장들 → (판단) → 행동" 꼴이라, 화살표와 마침표로 나눠 보여 준다
+const ACTION_ART = { record: "pencil", broadcast: "mic", report: "phone", light: "switch", nothing: "hat" };
+function caseReview(list) {
+  const box = mk("div", "review");
+  if (!list.length) { box.appendChild(mk("p", "hint", "처리한 사건이 없어요.")); return box; }
+  const tabs = mk("div", "rv-tabs"), card = mk("article", "rv-card");
+  const act = (cls, label, key, text) => {
+    const d = mk("div", "rv-act " + cls), im = mk("img");
+    d.appendChild(mk("span", "rv-k", label));
+    if (key) { im.src = `art/${ACTION_ART[key]}.png`; im.alt = ""; d.appendChild(im); }
+    d.appendChild(mk("b", "", text));
+    return d;
+  };
+  const part = (title, ...body) => { const d = mk("section", "rv-part"); d.append(mk("h4", "", title), ...body); return d; };
+  const show = (n) => {
+    const r = list[n], steps = r.def.why.split(" → "), facts = steps.shift(), judge = steps.slice(0, -1).join(" → ");
+    [...tabs.children].forEach((b, i) => { b.classList.toggle("on", i === n); b.setAttribute("aria-pressed", String(i === n)); });
+    const head = mk("div", "rv-head");
+    head.append(mk("b", "rv-time", clockText(r.at)), mk("span", "rv-title", r.def.title), mk("span", "rv-mark " + (r.correct ? "ok" : "bad"), r.correct ? "✓ 정답" : r.missed ? "놓침" : "✗ 오답"));
+    const acts = mk("div", "rv-acts");
+    acts.append(act(r.correct ? "ok" : "bad", "내 행동", r.missed ? "" : r.action, r.missed ? (r.unfinished ? "처리 못 함" : "놓침") : ACTION_LABEL[r.action]), act("ok", "정답", r.def.answer, ACTION_LABEL[r.def.answer]));
+    const ol = mk("ol", "rv-facts");
+    facts.split(/(?<=요)\. /).forEach((t) => ol.appendChild(mk("li", "", t.replace(/\.$/, ""))));
+    card.replaceChildren(head, part("무슨 일이었나", mk("p", "", r.def.desc)), acts, part("왜 그럴까", ol));
+    if (judge) card.appendChild(part("그래서", mk("p", "rv-judge", judge)));
+    const code = Inv.codeOf(r.def.lens);
+    card.appendChild(part("이렇게 찾아요", mk("p", "rv-lens", r.def.lens), ...(code ? [mk("pre", "code-block", code)] : [])));
+    const nav = mk("div", "rv-nav");
+    [["◀ 이전 사건", n - 1], ["다음 사건 ▶", n + 1]].forEach(([t, to], i) => {
+      const b = mk("button", "", t); b.type = "button"; b.disabled = !list[to];
+      b.addEventListener("click", () => { Sfx.click(); show(to); box.scrollIntoView({ block: "start" }); const nb = card.querySelectorAll(".rv-nav button"); (nb[i].disabled ? nb[1 - i] : nb[i]).focus({ preventScroll: true }); });
+      nav.appendChild(b); if (!i) nav.appendChild(mk("span", "", `${n + 1} / ${list.length}`));
+    });
+    card.appendChild(nav);
+  };
+  list.forEach((r, n) => {
+    const b = mk("button", r.correct ? "ok" : "bad"); b.type = "button";
+    b.append(mk("b", "", clockText(r.at)), mk("span", "", r.correct ? "✓" : r.missed ? "놓침" : "✗"));
+    b.setAttribute("aria-label", `${clockText(r.at)} ${r.def.title} ${r.correct ? "정답" : r.missed ? "놓침" : "오답"}`);
+    b.addEventListener("click", () => { Sfx.click(); show(n); });
+    tabs.appendChild(b);
+  });
+  box.append(tabs, card);
+  show(0);
+  return box;
+}
+
 function showSummary(success, reason) {
   const m = openModal({ title: success ? "근무 종료 · 성공!" : "근무 종료 · 실패", cls: "summary", pause: true, noClose: true });
   m.body.appendChild(mk("p", "choice-banner " + (success ? "ok" : "bad"),
@@ -1082,13 +1127,7 @@ function showSummary(success, reason) {
   m.body.appendChild(t);
 
   m.body.appendChild(mk("h3", "", "사건별 정답 해설"));
-  G.done.filter((r) => !r.auto).sort((a, b) => a.at - b.at).forEach((r) => {
-    const box = mk("div", "code-pair");
-    const mine = r.missed ? (r.unfinished ? "처리 못 함" : "놓침") : ACTION_LABEL[r.action];
-    box.append(mk("p", "", `${clockText(r.at)} ${r.def.title} — 내 행동: ${mine} / 정답: ${ACTION_LABEL[r.def.answer]}`), mk("p", "result-why", r.def.why), mk("p", "hint", "이렇게 필터링하면 근거가 보여요: " + r.def.lens));
-    if (r.lenses && r.lenses.length) r.lenses.forEach((l) => box.append(mk("p", "hint", "내가 쓴 필터링: " + l.sentence), mk("pre", "code-block", l.code)));
-    m.body.appendChild(box);
-  });
+  m.body.appendChild(caseReview(cases.slice().sort((a, b) => a.at - b.at)));
 
   m.body.appendChild(mk("h3", "", "오늘 밤 쓴 필터링 코드 모음"));
   const codes = uniqueLenses(G.lenses);
