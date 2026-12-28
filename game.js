@@ -528,7 +528,7 @@ function coffee() {
   const m = openModal({ title: "커피 한 잔 · 떨리는 손", cls: "coffee-win" });
   m.body.appendChild(mk("p", "hint", `잔이 기울면 반대쪽을 꾹 눌러 바로잡으세요 (◀ ▶ 방향키도 돼요). ${CFG.CUP_SEC}초 동안 커피를 많이 남길수록 피로도가 더 내려가고, 다 쏟으면 효과가 없어요. 피곤할수록 손이 더 떨려요.`));
   const stage = mk("div", "cup-stage");
-  stage.innerHTML = `<svg viewBox="-14 -20 92 92" aria-hidden="true"><ellipse class="cup-puddle" cx="24" cy="60" rx="0" ry="3" fill="#5a2f17"/><g class="cup-body"><clipPath id="cup-in"><rect x="4" y="5" width="40" height="49"/></clipPath><g clip-path="url(#cup-in)"><g class="cup-coffee"><rect x="-40" y="0" width="130" height="90" fill="#4a2814"/><rect x="-40" y="0" width="130" height="2" fill="#b87a42"/><rect x="-40" y="2" width="130" height="3" fill="#6b3d20"/></g></g><image href="cupglass.png" width="64" height="60"/></g></svg>`;
+  stage.innerHTML = `<svg viewBox="-14 -20 92 92" aria-hidden="true"><ellipse class="cup-puddle" cx="24" cy="60" rx="0" ry="3" fill="#5a2f17"/><g class="cup-body"><clipPath id="cup-in"><rect x="4" y="5" width="40" height="49"/></clipPath><g clip-path="url(#cup-in)"><g class="cup-coffee"><rect x="-40" y="0" width="130" height="90" fill="#4a2814"/><rect x="-40" y="0" width="130" height="2" fill="#b87a42"/><rect x="-40" y="2" width="130" height="3" fill="#6b3d20"/></g></g><image href="art/cupglass.png" width="64" height="60"/></g></svg>`;
   const go = mk("button", "primary big", "마시기 ▶"); go.type = "button";
   const L = mk("button", "cup-side l", "◀"), R = mk("button", "cup-side r", "▶");
   [[L, "왼쪽으로"], [R, "오른쪽으로"]].forEach(([b, name]) => { b.type = "button"; b.tabIndex = -1; b.disabled = true; b.setAttribute("aria-label", name + " 바로잡기"); });
@@ -617,7 +617,7 @@ function pourStep(s, dt) {
   }
 }
 
-const PIC = Object.fromEntries(["pourbg", "bowl", "kettle"].map((n) => { const im = new Image(); im.src = `${n}.png`; return [n, im]; }));
+const PIC = Object.fromEntries(["pourbg", "bowl", "kettle"].map((n) => { const im = new Image(); im.src = `art/${n}.png`; return [n, im]; }));
 // 220 × 125 칸짜리 도트 그림. 컵 안쪽 높이 60칸 = 물 100%
 function drawPour(c, s, line) {
   const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -1173,7 +1173,7 @@ el.btnMute.addEventListener("click", toggleMute);
 Inv.onLens = (l) => { if (G && G.running) G.lenses.push(Object.assign({ min: G.min }, l)); };
 setupView();
 
-Pixel.replace(document.querySelector(".frame"), 3.2);   // 이달의 직원 액자를 도트로 (다른 물건은 *.png)
+Pixel.replace(document.querySelector(".frame"), 3.2);   // 이달의 직원 액자를 도트로 (다른 물건은 art/*.png)
 
 CctvView.init(el.cctv);
 CctvView.onScare = jumpScare;
