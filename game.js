@@ -488,11 +488,11 @@ function doAction(action) {
 
 // 행동을 하면 바로 안전도만 오르내린다. 정답 · 해설은 근무가 끝난 정산서에서 한꺼번에 보여 준다
 function resolve(ev, action) {
-  const d = ev.def, correct = action === d.answer, used = lensesFor(ev);
+  const d = ev.def, correct = action === d.answer;
   G.active = G.active.filter((x) => x !== ev);
   if (G.sel === ev) G.sel = null;
   CctvView.removeActor(d.id);
-  G.done.push({ def: d, at: ev.at, action, correct, lenses: used });
+  G.done.push({ def: d, at: ev.at, action, correct });
   stopRingIfIdle();
   renderBoard(); renderCams();
   if (correct) Sfx.correct(); else Sfx.wrong();
@@ -1128,11 +1128,6 @@ function showSummary(success, reason) {
 
   m.body.appendChild(mk("h3", "", "사건별 정답 해설"));
   m.body.appendChild(caseReview(cases.slice().sort((a, b) => a.at - b.at)));
-
-  m.body.appendChild(mk("h3", "", "오늘 밤 쓴 필터링 코드 모음"));
-  const codes = uniqueLenses(G.lenses);
-  if (!codes.length) m.body.appendChild(mk("p", "hint", "쓴 필터링이 없어요."));
-  codes.forEach((l) => { const box = mk("div", "code-pair"); box.append(mk("p", "", l.sentence), mk("pre", "code-block", l.code)); m.body.appendChild(box); });
 
   const course = mk("div", "course");
   course.appendChild(mk("h2", "", "이 분석, 직접 코드로 해 보고 싶다면"));
