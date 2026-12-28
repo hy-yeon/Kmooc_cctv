@@ -44,15 +44,23 @@ const Sfx = (() => {
   }
 
   // ---------- 배경 음악: 느린 8비트 야간근무 곡 + 옅은 지지직 ----------
-  // 한 바퀴(38.4초)를 처음 한 번만 미리 만들어 끊김 없이 되풀이한다
+  // 한 바퀴(76.8초)를 처음 한 번만 미리 만들어 끊김 없이 되풀이한다. 32박짜리 대목 4개가 서로 다르게 흘러간다:
+  //  A 도입(원래 곡) → B 코드가 바뀌고 멜로디가 높아짐 → C 숨 고르기(길게 끄는 화음과 방울 소리) → D 되돌아와 마무리
+  const CH = { Am: [45, 57, 60, 64, 67], F: [41, 53, 57, 60, 64], G: [43, 55, 59, 62, 65], E: [40, 52, 56, 59, 62], Dm: [38, 50, 53, 57, 60], Bm: [47, 59, 62, 65, 69] };   // [베이스, 화음 4개] (미디 음 번호)
   const BGM = {
     VOL: 0.8,          // 음악 전체 크기
     STATIC: 0.5,       // 지지직 크기 (0 = 없음, 숫자가 클수록 크다)
-    BEAT: 0.6, BEATS: 64, RATE: 32000,
-    CHORDS: [[45, 57, 60, 64, 67], [41, 53, 57, 60, 64], [43, 55, 59, 62, 65], [40, 52, 56, 59, 62]],   // [베이스, 화음 4개] (미디 음 번호)
-    ARP: [1, 3, 2, 4, 3, 2, 4, 3],
-    MELODY: [[76, 16], [74, 17.5], [72, 18], [69, 20], [72, 22], [71, 24], [74, 25.5], [71, 26], [68, 28], [76, 32], [79, 33.5], [76, 34],
-      [72, 36], [77, 38], [74, 40], [71, 42], [68, 44], [71, 46], [69, 48], [64, 50], [65, 52], [71, 56], [68, 60]],       // [음, 박]
+    BEAT: 0.6, BEATS: 128, RATE: 32000,
+    SECTIONS: [        // 대목마다 화음 8개(4박씩), 아르페지오(0 = 쉼), 반주 스타일, 멜로디 [[음, 박]]
+      { chords: "Am F G E Am F G E", arp: [1, 3, 2, 4, 3, 2, 4, 3], style: "walk", oct: 12, mel: { type: "square", dur: 1.5, vol: 0.05 },
+        melody: [[76, 16], [74, 17.5], [72, 18], [69, 20], [72, 22], [71, 24], [74, 25.5], [71, 26], [68, 28]] },
+      { chords: "Dm Am F E Dm Am Bm E", arp: [4, 3, 0, 2, 3, 0, 4, 2], style: "sway", oct: 12, mel: { type: "square", dur: 1.5, vol: 0.05 },
+        melody: [[77, 0], [76, 1.5], [74, 2], [72, 4], [76, 6], [74, 8], [72, 9.5], [69, 10], [71, 12], [68, 14], [77, 16], [79, 17.5], [77, 18], [76, 20], [72, 22], [74, 24], [71, 26], [68, 28], [71, 30]] },
+      { chords: "Am Am F F Dm Dm E E", arp: [], style: "pad", oct: 24, mel: { type: "triangle", dur: 3.2, vol: 0.06 },
+        melody: [[76, 4], [72, 12], [69, 20], [71, 28]] },
+      { chords: "Am F Dm E Am F G E", arp: [1, 3, 2, 4, 3, 2, 4, 3], style: "walk", oct: 24, mel: { type: "square", dur: 1.5, vol: 0.05 },
+        melody: [[76, 0], [79, 1.5], [76, 2], [72, 4], [77, 6], [74, 8], [71, 10], [68, 12], [76, 16], [74, 17.5], [72, 18], [69, 20], [72, 22], [71, 24], [68, 26], [64, 28], [68, 30]] },
+    ],
   };
   const rand = () => Math.random() * 2 - 1;
 
@@ -81,21 +89,36 @@ const Sfx = (() => {
     const wobble = oc.createOscillator(), depth = oc.createGain(); // 낡은 테이프처럼 음이 살짝 흔들린다
     wobble.frequency.value = Math.round(sec / 2) / sec; depth.gain.value = 3; wobble.connect(depth); wobble.start();
     [0, sec].forEach((t0) => {
+      let seed = 7; const R = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;   // 두 바퀴가 똑같이 나오도록 매번 같은 씨앗
       const note = (midi, beat, dur, type, vol, cut, withEcho) => {
         const t = t0 + beat * BGM.BEAT, len = dur * BGM.BEAT, o = oc.createOscillator(), g = oc.createGain(), lp = oc.createBiquadFilter();
+        vol *= 0.85 + 0.3 * R();                                    // 음마다 세기가 조금씩 달라 기계 같지 않게
         o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12); depth.connect(o.detune);
         lp.type = "lowpass"; lp.frequency.value = cut;
         g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.setTargetAtTime(0.0001, t + 0.008, len / 3.2);
         o.connect(lp); lp.connect(g); g.connect(out); if (withEcho) g.connect(echo);
         o.start(t); o.stop(t + len * 1.6);
       };
-      for (let b = 0; b < BGM.BEATS; b++) {
-        const c = BGM.CHORDS[Math.floor(b / 4) % 4];
-        if (b % 4 === 0) note(c[0], b, 1.6, "triangle", 0.26, 8000);
-        if (b % 4 === 2) note(c[0], b + 0.5, 0.7, "triangle", 0.2, 8000);
-        [0, 1].forEach((h) => note(c[BGM.ARP[(b * 2 + h) % 8]] + 12, b + h / 2, 0.32, "square", 0.028, 1800));
-      }
-      BGM.MELODY.forEach(([m, b]) => note(m, b, 1.5, "square", 0.05, 2200, true));
+      BGM.SECTIONS.forEach((sc, k) => {
+        sc.chords.split(" ").forEach((name, i) => {
+          const c = CH[name], b0 = k * 32 + i * 4;
+          if (sc.style === "pad") {                                 // 길게 끄는 화음 + 가끔 울리는 방울 소리
+            note(c[0], b0, 3.8, "triangle", 0.22, 8000);
+            c.slice(1).forEach((m) => note(m, b0, 3.9, "triangle", 0.03, 1200));
+            note(c[1 + Math.floor(R() * 4)] + 24, b0 + 1 + Math.floor(R() * 3), 1.2, "sine", 0.04, 4000, true);
+            if (R() < 0.5) note(c[1 + Math.floor(R() * 4)] + 24, b0 + 3, 1, "sine", 0.03, 4000, true);
+            return;
+          }
+          note(c[0], b0, 1.6, "triangle", 0.26, 8000);
+          if (sc.style === "walk") note(c[0], b0 + 2.5, 0.7, "triangle", 0.2, 8000);
+          else { note(c[0] + 12, b0 + 2, 0.5, "triangle", 0.12, 8000); note(c[0] + 7, b0 + 3.5, 0.5, "triangle", 0.1, 8000); }
+          for (let h = 0; h < 8; h++) {
+            const idx = sc.arp[h];
+            if (idx && R() > 0.1) note(c[idx] + sc.oct, b0 + h / 2, 0.32, "square", 0.028, 1800);     // 가끔 한 음이 빠진다
+          }
+        });
+        sc.melody.forEach(([m, b]) => note(m, k * 32 + b, sc.mel.dur, sc.mel.type, sc.mel.vol, 2200, true));
+      });
     });
     const buf = oc.createBuffer(1, n, BGM.RATE), src = oc.createBufferSource(), band = oc.createBiquadFilter(), vol = oc.createGain();
     buf.getChannelData(0).set(bgmStatic(n));

@@ -15,7 +15,7 @@ const CFG = {
   SPAWN_LAST: 150,              // 00:30 뒤에는 새 사건이 없다 (30분 안에 처리할 수 있도록)
   GAPS: [7, 10],                // 다음 사건까지 (무작위)
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
-  SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 20, WRONG: -20, MISS: -20, SAFE_DECAY: 1, SAFE_EVERY: 10,   // 안전도: 정답 +20, 오답/놓침 -20, 10분마다 -1
+  SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 10, WRONG: -20, MISS: -20, SAFE_DECAY: 2, SAFE_EVERY: 10,   // 안전도: 정답 +20, 오답/놓침 -20, 10분마다 -1
  
   FAT_START: 10, FAT_STEP: 5, FAT_EVERY: 10, FAT_EVENT: 20, BLUR_AT: 70,
   COFFEE_CD: 15, COFFEE_BASE: 5, COFFEE_MORE: 5,    // 커피: 피로도 -5, 안 쏟고 남긴 만큼 최대 -5 더 (다 쏟으면 0)
@@ -161,7 +161,7 @@ function spawn(def, at) {
   Ledger.addEventRows(def, at);                                // 단서 기록이 지금 장부에 붙는다
   if (def.start === "auto") {                                  // 피로도 사건: 바로 +20
     G.done.push({ def, at, auto: true });
-    toast(`갑자기 졸음이 몰려온다… 피로도 +${CFG.FAT_EVENT}! 커피를 마셔요.`, "tired");
+    toast(`갑자기 졸음이 몰려온다… 피로도 +${CFG.FAT_EVENT}! 피로도를 낮추는 행동을 하세요.`, "tired");
     glitch(0.8, 500);
     el.mug.classList.remove("call"); void el.mug.offsetWidth; el.mug.classList.add("call");
     changeFatigue(CFG.FAT_EVENT);
@@ -971,7 +971,8 @@ GUIDE.push(
       <rect x="50" y="35" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="36" width="35" height="9" rx="2" fill="#a77be0"/>
       <path d="M62 64 C82 64 82 92 62 92" fill="none" stroke="#14161b" stroke-width="7"/>
       <path d="M22 56 L66 56 L62 102 L28 102 Z" fill="#8f3a31" stroke="#14161b" stroke-width="3"/>
-      <circle cx="118" cy="80" r="20" fill="none" stroke="#8fd" stroke-width="3" stroke-dasharray="4 3"/><circle cx="118" cy="80" r="11" fill="#8fd"/>` },
+      <rect x="86" y="62" width="64" height="38" rx="10" fill="#e8ecf6" stroke="#14161b" stroke-width="3"/><path d="M92 72 Q118 66 144 72" fill="none" stroke="#b9c3de" stroke-width="3"/>
+      <text x="136" y="58" font-size="11" font-weight="800" fill="#8fd">z</text><text x="144" y="50" font-size="8" font-weight="800" fill="#8fd">z</text>` },
 );
 
 function openGuide(onClose) {
@@ -989,7 +990,6 @@ function openGuide(onClose) {
     Pixel.replace(fig, 2.4);                                       // 도트 그림으로
   });
   m.body.appendChild(row);
-  m.body.appendChild(mk("p", "guide-note", `맞는 행동이면 안전도 +${CFG.RIGHT}, 틀리면 ${CFG.WRONG}, 30분 안에 처리 못 하면 ${CFG.MISS}. 무엇이 정답이었는지는 근무가 끝난 뒤에 알려 줘요.\n01:00에 안전도 ${CFG.SAFE_GOAL} 이상이면 성공! 피로도가 100이 되거나 안전도가 0이 되면 바로 실패예요.`));
   const a = mk("div", "check-actions end");
   const ok = mk("button", "primary big", "근무 시작 ▶"); ok.type = "button";
   ok.addEventListener("click", () => closeModal());

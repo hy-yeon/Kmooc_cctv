@@ -2,7 +2,6 @@
 // investigate.js — 장부 조사 (출입표)
 //   책을 열고, 드롭다운으로 필터링 문장을 골라 기록을 걸러 본다.
 //   왼쪽은 책(동물 증명사진 + 포스트잇), 오른쪽은 필터에 맞는 포스트잇만 떼어 붙인 코르크 보드.
-//   맨 아래 고급 모드에서는 pandas 코드를 직접 써서 실행할 수 있다 (advanced.js).
 //   필터링을 하나 쓸 때마다 Inv.onLens 로 game.js 에 알린다 (사건 판단 조건 · 정산서 코드 모음).
 // game.js 의 mk / $ / openModal 을 쓴다.
 // ============================================================
@@ -208,34 +207,6 @@ const Inv = (() => {
   // ---------- 표 그리기 (렌즈 결과 · 고급 모드 공용) ----------
   const fmt = (v) => (isNull(v) ? "NaN" : typeof v === "boolean" ? (v ? "True" : "False")
     : typeof v === "number" && !Number.isInteger(v) ? String(Math.round(v * 10000) / 10000) : String(v));
-  function rowsTable(columns, rows, withIndex) {
-    const t = mk("table", "data-table");
-    const trh = mk("tr");
-    if (withIndex) trh.appendChild(mk("th", "idx", ""));
-    columns.forEach((c) => trh.appendChild(mk("th", "", c)));
-    const thead = mk("thead"); thead.appendChild(trh); t.appendChild(thead);
-    const tb = mk("tbody");
-    rows.forEach((r) => {
-      const tr = mk("tr");
-      if (withIndex) tr.appendChild(mk("td", "idx", String(r.__i ?? "")));
-      columns.forEach((c) => {
-        const v = r[c];
-        tr.appendChild(mk("td", isNull(v) ? "na" : c === "빛감지" && v === "On" ? "light-on" : "", fmt(v)));
-      });
-      tb.appendChild(tr);
-    });
-    t.appendChild(tb);
-    return t;
-  }
-  function pairTable(head, items) {
-    const t = mk("table", "data-table pair");
-    const trh = mk("tr"); head.forEach((h) => trh.appendChild(mk("th", "", h)));
-    const thead = mk("thead"); thead.appendChild(trh); t.appendChild(thead);
-    const tb = mk("tbody");
-    items.forEach(([k, v]) => { const tr = mk("tr"); tr.append(mk("td", k === "NaN" ? "na" : "", fmt(k)), mk("td", v === "NaN" ? "na" : "", fmt(v))); tb.appendChild(tr); });
-    t.appendChild(tb);
-    return t;
-  }
   function inkTable(head, rows) {                                         // 열이 여러 개인 결과표 (값 칸은 모두 글자로 보여 준다)
     const t = mk("table", "data-table pair");
     const trh = mk("tr"); head.forEach((h) => trh.appendChild(mk("th", "", h)));
@@ -245,12 +216,6 @@ const Inv = (() => {
     t.appendChild(tb);
     return t;
   }
-  function chips(values) {
-    const list = mk("div", "value-list big");
-    values.forEach((v) => list.appendChild(mk("span", "chip" + (isNull(v) ? " na" : ""), fmt(v))));
-    return list;
-  }
-
   // 눈금 그래프 (종이 위 잉크 색): 가로 x = 묶은 값, 세로 y = 줄 수. 시리즈가 둘 이상이면 같은 x 에서 나란히 그린다
   const INK_COLORS = ["#b8432f", "#2f6fa8", "#3f8f55", "#c98a14", "#7a4aa8", "#1f8a86", "#8a6a46", "#c2557a", "#4a5568"];
   function gridChart(xs, series, xLabel, yLabel) {
@@ -402,7 +367,7 @@ const Inv = (() => {
     main.append(box);
     const pages = pagesOf(table.rows);          // 책은 늘 전체 기록. 필터에 맞는 포스트잇만 보드로 떼어 간다
     let spread = 0, taken = null;
-    wrap.append(lensBox, bar, main, advancedPanel(table, () => lensCode(table, L)));
+    wrap.append(lensBox, bar, main);
     m.body.appendChild(wrap);
 
     const txt = (t) => mk("span", "lfix", t);
@@ -535,61 +500,6 @@ const Inv = (() => {
       render(true);
     });
     render();
-  }
-
-  // 고급 모드: 실제 pandas 코드를 써서 실행한다 (advanced.js 의 PyLite). 책 창 맨 아래.
-  function advancedPanel(table, currentCode) {
-    const d = mk("details", "adv");
-    d.appendChild(mk("summary", "", "고급 모드 · 코드로 직접 써 보기"));
-    const area = mk("textarea", "cmd");
-    area.spellcheck = false;
-    area.rows = 3;
-    area.placeholder = `예) ${table.varName}[ ${table.varName}['${table.columns[0]}'] == '...' ]`;
-    const btns = mk("div", "cmd-buttons");
-    const run = mk("button", "primary", "실행 (Ctrl+Enter)"); run.type = "button";
-    const fill = mk("button", "", "필터링을 코드로"); fill.type = "button";
-    btns.append(run, fill);
-    const out = mk("div", "adv-out");
-    d.append(mk("p", "hint", "쓸 수 있는 표: df_entry (출입표). 여러 줄도 되고, a = ... 처럼 이름을 붙일 수도 있어요."), area, btns, out);
-    const exec = () => {
-      out.innerHTML = "";
-      const r = PyLite.run(area.value, { df_entry: TABLES[0] });
-      r.printed.forEach((v) => out.appendChild(renderPy(v)));
-      if (r.error) out.appendChild(mk("pre", "error", r.error));
-      else if (r.value !== undefined) out.appendChild(renderPy(r.value));
-      if (!out.childNodes.length) out.appendChild(mk("p", "hint", "실행했어요. (보여 줄 결과가 없어요)"));
-    };
-    run.addEventListener("click", exec);
-    fill.addEventListener("click", () => { area.value = currentCode(); area.focus(); });
-    area.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); exec(); } });
-    d.addEventListener("toggle", () => { if (d.open && !area.value) area.value = currentCode(); });
-    return d;
-  }
-
-  // PyLite 결과 → 화면
-  function renderPy(v) {
-    const kind = PyLite.kindOf(v);
-    const wrap = mk("div", "py-result");
-    if (kind === "df") {
-      wrap.appendChild(mk("p", "py-cap", `표 · ${v.rows.length}행 × ${v.cols.length}열` + (v.rows.length > 200 ? " (앞 200행만 보여요)" : "")));
-      const sc = mk("div", "table-scroll"); sc.appendChild(rowsTable(v.cols, v.rows.slice(0, 200), true)); wrap.appendChild(sc);
-    } else if (kind === "series") {
-      wrap.appendChild(mk("p", "py-cap", `열(Series) · ${v.name || ""} · 길이 ${v.vals.length}` + (v.vals.length > 200 ? " (앞 200개만 보여요)" : "")));
-      const sc = mk("div", "table-scroll");
-      if (Array.isArray(v.indexName)) sc.appendChild(inkTable([...v.indexName, v.name || "값"], v.vals.slice(0, 200).map((x, i) => [...v.idx[i].items, isNull(x) ? "NaN" : x])));
-      else sc.appendChild(pairTable([v.indexName || "", v.name || "값"], v.vals.slice(0, 200).map((x, i) => [v.idx[i], isNull(x) ? "NaN" : x])));
-      wrap.appendChild(sc);
-    } else if (kind === "chart") {
-      const multi = Array.isArray(v.s.indexName);
-      wrap.appendChild(mk("p", "py-cap", `막대그래프 · ${multi ? v.s.indexName.join(", ") : v.s.indexName || v.s.name || ""}`));
-      wrap.appendChild(chartOf(v.s.idx.map((k, i) => [k, v.s.vals[i]]), multi ? v.s.indexName[1] : v.s.indexName || "", v.s.name || "값"));
-    } else if (kind === "list") {
-      wrap.appendChild(mk("p", "py-cap", `목록 · ${v.length}개`));
-      wrap.appendChild(chips(v));
-    } else {
-      wrap.appendChild(mk("pre", "out", PyLite.repr(v)));
-    }
-    return wrap;
   }
 
   // 쓴 필터링 하나를 game.js 로 넘긴다: { table, code, sentence, result }

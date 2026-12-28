@@ -40,7 +40,7 @@ button.big { padding: 16px 28px; font-size: 1.15rem; }
 .intro-tag { font-family: monospace; letter-spacing: .15em; color: #8fd; font-size: .85rem; margin: 0; }
 .intro-lead { color: #fd6; font-size: 1.1rem; margin: 0 0 18px; }
 .intro-rules { text-align: left; line-height: 1.8; background: rgba(20, 22, 30, .75); border: 1px solid #3a3e50; border-radius: 8px; padding: 14px 18px 14px 38px; margin: 0 0 12px; }
-.intro-note { color: #aab; margin: 0 0 18px; }
+.intro-note { color: #aab; margin: 0 0 18px; font-size: 1.15rem; font-weight: 700; word-break: keep-all; }
 
 /* ---------- 3) 책상 화면 ---------- */
 #game { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
