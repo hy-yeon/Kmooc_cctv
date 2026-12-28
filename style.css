@@ -1,7 +1,7 @@
 /* ======================================================================
    동물 아파트 야간 경비 — 스타일
    1) 기본  2) 시작 화면  3) 책상 화면(왼쪽 · CCTV · 오른쪽 · 책상 위)
-   4) 새 창(모달)  5) 책 창(렌즈 + 표 + 고급 모드)  6) REPORT 보드
+   4) 새 창(모달)  5) 책 창(렌즈 + 표)  6) REPORT 보드
    7) 종이 창(공지 · 도장 · 사건 · 정산서)  8) 코드 풀이 · 보고서 · 결말  9) 좁은 화면
    ====================================================================== */
 
@@ -174,7 +174,7 @@ select.dd option { color: #15171f; background: #fff; font-weight: 600; }
 select.dd:focus-visible { outline: 3px solid #8fd; outline-offset: 2px; }
 select.dd:disabled { opacity: 1; cursor: default; }
 
-/* ---------- 5) 책 창: 렌즈 문장 + 표 + 고급 모드 ---------- */
+/* ---------- 5) 책 창: 렌즈 문장 + 표 ---------- */
 .modal.book-window { width: min(1280px, 100%); height: min(92vh, 900px); }
 .modal.book-entry-win { border-color: #2f7f86; }
 .modal.book-delivery-win { border-color: #a8452f; }
@@ -266,18 +266,6 @@ select.dd:disabled { opacity: 1; cursor: default; }
 .memo-text { margin: 4px 0 0; font-size: .95rem; }
 @keyframes table-flash { from { box-shadow: 0 0 0 3px #fd6; } to { box-shadow: 0 0 0 0 transparent; } }
 
-details.adv { flex: none; margin-top: 10px; padding: 8px 12px; background: #12141b; border: 2px solid #3a3e50; border-radius: 8px; max-height: 45%; overflow: auto; }
-details.adv > summary { cursor: pointer; font-weight: 800; color: #fd6; padding: 2px 0; }
-details.adv[open] > summary { margin-bottom: 6px; }
-textarea.cmd { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #3a3e50; background: #0b0c10; color: #cfe; font: .95rem/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
-.cmd-buttons { display: flex; gap: 8px; margin: 8px 0; }
-.cmd-buttons button { padding: 8px 14px; font-size: .9rem; }
-.adv-out pre { margin: 6px 0; padding: 10px; border-radius: 6px; white-space: pre-wrap; font: .9rem/1.5 ui-monospace, Consolas, monospace; }
-.adv-out pre.out { background: #0b0c10; color: #cfe; }
-.adv-out pre.error { background: #3a1d22; color: #fbb; border: 1px solid #e55; }
-.py-result { margin: 6px 0; }
-.py-cap { margin: 0 0 4px; font-size: .82rem; color: #9cf; }
-.py-result .table-scroll { max-height: 260px; }
 
 /* ---------- 6) REPORT 보드 ---------- */
 select.bsel { background-color: var(--cat, #fd6); border-color: var(--cat, #fd6); color: #12141b; }
@@ -330,7 +318,6 @@ select.bsel.verdict.empty { background-color: rgba(255, 255, 255, .55); color: #
   .book-page, .book-page:nth-child(odd), .book-page:nth-child(even) { border-radius: 4px; box-shadow: inset 0 0 18px rgba(90, 60, 20, .18); }
   .book-page:only-child { margin: 0; }
   .postit { width: calc(50% - 6px); }
-  details.adv { max-height: none; }
 }
 @media (max-width: 760px) {
   #game { height: auto; min-height: 100vh; }
@@ -751,8 +738,3 @@ button.pickchip:not(.thumb) .pc-name { font-size: .95rem; }
 .series-page .data-table td { border-color: #b8a878; }
 .series-page .data-table td.na { color: #b8432f; }
 .chart-box { margin-top: 4px; }
-.grid-chart { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto; background: rgba(255, 252, 240, .5); border: 2px solid #8a7a55; }
-.chart-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 8px; font-size: .85rem; color: #2a241a; }
-.lg-item { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
-.lg-sw { display: inline-block; width: 14px; height: 14px; border: 1.5px solid #2a241a; }
-.py-result .grid-chart { background: rgba(255, 252, 240, .92); }

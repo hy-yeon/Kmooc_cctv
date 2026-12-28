@@ -204,7 +204,7 @@ const Inv = (() => {
            [".max() / .min()", "가장 큰 값 / 가장 작은 값이에요. 시각에서는 가장 늦은 / 가장 이른 때예요."], [".mean() / .sum()", "평균 / 합이에요. 숫자 열(소리)에서 써요."]],
   };
 
-  // ---------- 표 그리기 (렌즈 결과 · 고급 모드 공용) ----------
+  // ---------- 표 그리기 (묶어서 세기 결과) ----------
   const fmt = (v) => (isNull(v) ? "NaN" : typeof v === "boolean" ? (v ? "True" : "False")
     : typeof v === "number" && !Number.isInteger(v) ? String(Math.round(v * 10000) / 10000) : String(v));
   function inkTable(head, rows) {                                         // 열이 여러 개인 결과표 (값 칸은 모두 글자로 보여 준다)
@@ -216,60 +216,37 @@ const Inv = (() => {
     t.appendChild(tb);
     return t;
   }
-  // 눈금 그래프 (종이 위 잉크 색): 가로 x = 묶은 값, 세로 y = 줄 수. 시리즈가 둘 이상이면 같은 x 에서 나란히 그린다
-  const INK_COLORS = ["#b8432f", "#2f6fa8", "#3f8f55", "#c98a14", "#7a4aa8", "#1f8a86", "#8a6a46", "#c2557a", "#4a5568"];
-  function gridChart(xs, series, xLabel, yLabel) {
-    const W = 720, H = 330, L = 56, R = 14, T = 14, B = 78;
-    const maxV = Math.max(1, ...series.flatMap((s) => xs.map((x) => s.get(x) || 0)));
-    const step = Math.max(1, Math.ceil(maxV / 6)), top = Math.ceil(maxV / step) * step;
-    const pw = W - L - R, ph = H - T - B;
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "grid-chart", role: "img", "aria-label": `${xLabel}별 ${yLabel} 막대그래프` });
-    const Y = (v) => T + ph - (v / top) * ph;
-    for (let v = 0; v <= top; v += step) {
-      svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v === 0 ? "#2a241a" : "#cdbf96", "stroke-width": v === 0 ? 2 : 1 }));
-      svg.appendChild(svgEl("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end", "font-size": 12, fill: "#2a241a" }, String(v)));
-    }
-    svg.appendChild(svgEl("line", { x1: L, x2: L, y1: T, y2: T + ph, stroke: "#2a241a", "stroke-width": 2 }));
-    const gw = pw / xs.length, bw = Math.min(46, (gw * 0.78) / series.length);
-    const tilt = xs.length > 12 || xs.some((x) => String(x).length > 3);
-    xs.forEach((x, i) => {
-      const cx = L + gw * (i + 0.5), x0 = cx - (bw * series.length) / 2;
-      series.forEach((s, k) => {
-        const v = s.get(x) || 0; if (!v) return;
-        svg.appendChild(svgEl("rect", { x: x0 + bw * k, y: Y(v), width: Math.max(2, bw - 2), height: T + ph - Y(v), fill: s.color, stroke: "#2a241a", "stroke-width": 1.5 }));
-        svg.appendChild(svgEl("text", { x: x0 + bw * k + bw / 2 - 1, y: Y(v) - 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: "#2a241a" }, String(v)));
-      });
-      const lab = svgEl("text", { x: cx, y: T + ph + 16, "text-anchor": tilt ? "end" : "middle", "font-size": 12, fill: "#2a241a" }, fmt(x));
-      if (tilt) lab.setAttribute("transform", `rotate(-30 ${cx} ${T + ph + 16})`);
-      svg.appendChild(lab);
-    });
-    svg.appendChild(svgEl("text", { x: L + pw / 2, y: H - 6, "text-anchor": "middle", "font-size": 13, "font-weight": 800, fill: "#2a241a" }, xLabel));
-    svg.appendChild(svgEl("text", { x: 14, y: T + ph / 2, "text-anchor": "middle", "font-size": 13, "font-weight": 800, fill: "#2a241a", transform: `rotate(-90 14 ${T + ph / 2})` }, yLabel));
-    const box = mk("div", "chart-box");
-    box.appendChild(svg);
-    if (series.length > 1) {
-      const lg = mk("div", "chart-legend");
-      series.forEach((s) => { const c = mk("span", "lg-item"); const sw = mk("i", "lg-sw"); sw.style.background = s.color; c.append(sw, s.name); lg.appendChild(c); });
-      box.appendChild(lg);
-    }
-    return box;
-  }
-  // [[이름표, 값]] 에서 그래프 재료를 만든다. 이름표가 (동물, 값) 튜플이면 동물마다 한 시리즈
-  function chartOf(pairs, xLabel, yLabel, fill) {
-    if (fill && pairs.length && pairs.every(([k]) => typeof k === "number")) {                  // 숫자 열(소리): 빈 값도 0 으로 보여 튀는 값이 떨어져 보이게
+  // 모눈종이 막대그래프: 가로 x = 묶은 값, 세로 y = 줄 수. pairs = [[이름표, 값]]
+  function barChart(pairs, xLabel, yLabel) {
+    if (pairs.length && pairs.every(([k]) => typeof k === "number")) {                          // 숫자 열(소리): 빈 값도 0 으로 보여 튀는 값이 떨어져 보이게
       const have = new Map(pairs), lo = Math.min(...have.keys()), hi = Math.max(...have.keys());
       pairs = []; for (let v = lo; v <= hi; v++) pairs.push([v, have.get(v) || 0]);
     }
-    const isTup = pairs.length && pairs[0][0] && pairs[0][0].__t === "tuple" || Array.isArray(pairs[0] && pairs[0][0]);
-    if (!isTup) return gridChart(pairs.map(([k]) => k), [Object.assign(new Map(pairs), { name: yLabel, color: INK_COLORS[0] })], xLabel, yLabel);
-    const parts = (k) => (Array.isArray(k) ? k : k.items);
-    const xs = [], names = [];
-    pairs.forEach(([k]) => { const [a, x] = parts(k); if (!names.includes(a)) names.push(a); if (!xs.some((v) => v === x)) xs.push(x); });
-    const series = names.map((n, i) => { const m = new Map(); pairs.forEach(([k, v]) => { const [a, x] = parts(k); if (a === n) m.set(x, v); }); return Object.assign(m, { name: n, color: INK_COLORS[i % INK_COLORS.length] }); });
-    return gridChart(xs, series, xLabel, yLabel);
+    const small = innerWidth < 600, W = small ? 340 : 720, H = small ? 270 : Math.max(205, Math.min(300, innerHeight - 560)), L = small ? 28 : 48, R = small ? 2 : 12, T = 26, B = small ? 68 : 58;   // 휴대폰: 글씨가 작아지지 않게 좁은 그림으로
+    const maxV = Math.max(1, ...pairs.map(([, v]) => v)), step = Math.max(1, Math.ceil(maxV / 5)), top = Math.ceil(maxV / step) * step;
+    const pw = W - L - R, ph = H - T - B, base = T + ph, Y = (v) => Math.round(base - (v / top) * ph);
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "grid-chart", role: "img", "aria-label": `${xLabel}별 ${yLabel} 막대그래프`, "shape-rendering": "crispEdges" });
+    const text = (x, y, s, cls, anchor) => svgEl("text", { x, y, class: cls, "text-anchor": anchor || "middle" }, s);
+    for (let v = step; v <= top; v += step) svg.append(svgEl("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: "gc-grid" }));
+    for (let v = 0; v <= top; v += step) svg.append(text(L - 10, Y(v) + 4, String(v), "gc-tick", "end"));
+    const gw = pw / pairs.length, bw = Math.round(Math.min(44, gw * 0.62));
+    pairs.forEach(([k, v], i) => {
+      const cx = Math.round(L + gw * (i + 0.5)), x = cx - (bw >> 1), y = v ? Math.min(Y(v), base - 6) : base, h = base - y, name = fmt(k);   // 한 줄뿐인 값도 보이게
+      const g = svgEl("g", { class: "gc-bar" });
+      g.append(svgEl("title", {}, `${name}: ${v}줄`), svgEl("rect", { x: L + gw * i, y: T, width: gw, height: ph, fill: "transparent" }));   // 막대보다 넓은 마우스 자리
+      if (v) g.append(svgEl("rect", { x, y, width: bw, height: h, class: "gc-body" }), svgEl("rect", { x, y, width: 5, height: h, class: "gc-lit" }), svgEl("rect", { x: x + bw - 5, y, width: 5, height: h, class: "gc-dark" }), svgEl("rect", { x, y, width: bw, height: 4, class: "gc-top" }));
+      if (v) g.append(text(cx, y - 7, String(v), "gc-val"));
+      const rows = name.length < 6 && !small ? [name] : name.replace("(", " (").split(" ").reduce((a, w) => { if (!small && a.length && (a[a.length - 1] + w).length < 6) a[a.length - 1] += " " + w; else a.push(w); return a; }, []);   // 긴 이름은 여러 줄로
+      rows.forEach((t, n) => g.append(text(cx, base + 18 + n * 14, t, "gc-name")));
+      svg.append(g);
+    });
+    svg.append(svgEl("rect", { x: L, y: base, width: pw, height: 3, class: "gc-axis" }), text(L + pw / 2, H - 6, xLabel, "gc-title"), text(small ? 0 : L - 10, 13, yLabel, "gc-title", small ? "start" : "end"));
+    const box = mk("div", "chart-box");
+    box.appendChild(svg);
+    return box;
   }
 
-  // ---------- 책 창: 렌즈 문장(드롭다운) + 표 + 고급 모드 ----------
+  // ---------- 책 창: 렌즈 문장(드롭다운) + 표 ----------
   function columnValues(table, col) {
     const vals = [...new Set(table.rows.map((r) => r[col]).filter((v) => !isNull(v)))];
     vals.sort(isNum(col) ? (a, b) => a - b : (a, b) => String(a).localeCompare(String(b), "ko", { numeric: true }));
@@ -470,7 +447,7 @@ const Inv = (() => {
       tog.addEventListener("click", () => { chartOn = !chartOn; Sfx.click(); showSeries(res); });
       head.appendChild(tog);
       page.appendChild(head);
-      if (chartOn) page.appendChild(chartOf(res.items, L.col, "줄 수", true));
+      if (chartOn) page.appendChild(barChart(res.items, L.col, "줄 수"));
       else { const sc = mk("div", "table-scroll"); sc.appendChild(inkTable([L.col, "줄 수"], res.items)); page.appendChild(sc); }
       page.appendChild(mk("p", "series-code", chartOn ? `${lensCode(table, L)}.plot.bar()` : lensCode(table, L)));
       box.appendChild(page);

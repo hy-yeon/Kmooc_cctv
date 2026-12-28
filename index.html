@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>동물 아파트 야간 경비</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="theme.css" />
 </head>
 <body>
   <main>
@@ -52,25 +53,8 @@
             <div class="shelf-board" aria-hidden="true"></div>
           </div>
           <button id="rules-note" class="rules-note" type="button" aria-label="야간 경비 수칙 다시 읽기"><b>야간 경비 수칙</b><span>눌러서 다시 읽기</span></button>
-          <button id="act-light" class="wall-switch" type="button" aria-label="불을 끈다 (전등 스위치)"><svg viewBox="0 0 48 72" role="presentation" aria-hidden="true"><rect x="2" y="2" width="44" height="68" rx="4" fill="#d8d2bf" stroke="#14161b" stroke-width="3"/><rect x="12" y="12" width="24" height="48" rx="3" fill="#8a8470" stroke="#14161b" stroke-width="2"/><rect x="14" y="14" width="20" height="21" rx="2" fill="#f2ecd6"/><circle cx="8" cy="8" r="2" fill="#6b6654"/><circle cx="40" cy="64" r="2" fill="#6b6654"/></svg><span>전등</span></button>
-          <button id="act-nothing" class="wall-switch wall-hat" type="button" aria-label="아무것도 하지 않는다 (경비 모자)"><svg viewBox="0 0 80 90" role="presentation" aria-hidden="true"><!-- 벽 걸이 못 -->
-<rect x="31" y="2" width="18" height="12" rx="2" fill="#5b3a22" stroke="#14161b" stroke-width="2"/><rect x="33" y="4" width="14" height="3" fill="#8a5a36"/>
-<!-- 벽에 비친 그림자 -->
-<path d="M13 66 Q9 28 44 22 Q79 28 75 66 Q81 86 44 90 Q8 86 13 66 Z" fill="rgba(0,0,0,.32)"/>
-<!-- 챙 (아래로 둥글게) -->
-<path d="M8 58 Q40 50 72 58 Q78 78 40 83 Q2 78 8 58 Z" fill="#1c2a4a" stroke="#14161b" stroke-width="3"/>
-<path d="M16 64 Q40 58 64 64 Q64 72 40 75 Q16 72 16 64 Z" fill="#2c3e66"/>
-<!-- 머리 부분 (둥근 지붕) -->
-<path d="M9 60 Q4 18 40 13 Q76 18 71 60 Q40 52 9 60 Z" fill="#2c3e66" stroke="#14161b" stroke-width="3"/>
-<path d="M12 56 Q10 26 34 16 Q20 30 22 56 Z" fill="#46609a"/>
-<path d="M62 20 Q72 32 68 56 L58 56 Q62 36 62 20 Z" fill="#1d2b4b"/>
-<!-- 솔기 + 꼭지 단추 + 통풍구 -->
-<g fill="none" stroke="#14161b" stroke-width="1.6" opacity=".8"><path d="M40 19 Q31 38 28 56"/><path d="M40 19 Q49 38 52 56"/><path d="M40 19 Q22 30 12 50"/><path d="M40 19 Q58 30 68 50"/></g>
-<circle cx="40" cy="19" r="3.6" fill="#46609a" stroke="#14161b" stroke-width="2"/>
-<circle cx="22" cy="38" r="1.8" fill="#14161b"/><circle cx="58" cy="38" r="1.8" fill="#14161b"/>
-<!-- 금색 배지 -->
-<path d="M40 38 L46 40 V47 Q46 51 40 54 Q34 51 34 47 V40 Z" fill="#f0c53c" stroke="#14161b" stroke-width="2"/>
-<path d="M40 41 L41.8 45 L46 45 L42.6 47.6 L44 51.5 L40 49 L36 51.5 L37.4 47.6 L34 45 L38.2 45 Z" fill="#a8801a"/></svg><span>아무것도 안 함</span></button>
+          <button id="act-light" class="wall-switch" type="button" aria-label="불을 끈다 (전등 스위치)"><img class="switch art" src="art/switch.png" alt="" draggable="false"><span>전등</span></button>
+          <button id="act-nothing" class="wall-switch wall-hat" type="button" aria-label="아무것도 하지 않는다 (경비 모자)"><img class="hat art" src="art/hat.png" alt="" draggable="false"><span>아무것도 안 함</span></button>
           <svg class="frame" viewBox="0 0 120 150" role="img" aria-label="이달의 직원 액자 (장식)">
             <rect x="4" y="4" width="112" height="134" rx="4" fill="#5b3a22" stroke="#2b1d14" stroke-width="3" />
             <rect x="14" y="14" width="92" height="114" fill="#efe6c8" />
@@ -118,96 +102,26 @@
           </section>
         </aside>
 
-        <!-- 책상 위: 머그컵(커피) · 연필 · 키보드 · 마우스 · 전화기 (그림은 game.js 가 도트로 바꾼다) -->
+        <!-- 책상 위: 머그컵(커피) · 연필 · 키보드 · 마우스 · 전화기 (그림: art/*.png) -->
         <div class="desk-top">
           <button id="mug" class="mug-btn" type="button" aria-label="커피 마시기 (피로도 낮추기)">
-            <svg class="mug" viewBox="0 -6 90 96" role="presentation">
-              <path d="M62 34 C82 34 82 64 62 64" fill="none" stroke="#14161b" stroke-width="9" />
-              <path d="M62 34 C80 34 80 64 62 64" fill="none" stroke="#7a2f2a" stroke-width="5" />
-              <path d="M10 22 L66 22 L62 80 C62 84 58 86 54 86 L22 86 C18 86 14 84 14 80 Z" fill="#8f3a31" stroke="#14161b" stroke-width="3" />
-              <ellipse cx="38" cy="22" rx="28" ry="7" fill="#2a1a12" stroke="#14161b" stroke-width="3" />
-              <path class="steam" d="M24 12 C20 6 28 4 24 -2 M38 12 C34 6 42 4 38 -2" fill="none" stroke="#9ab" stroke-width="2" opacity=".6" />
-              <rect x="21" y="43" width="30" height="18" fill="#efe6c8" stroke="#14161b" stroke-width="2" />
-              <text x="36" y="56" text-anchor="middle" font-size="9" font-weight="800" fill="#8f3a31" font-family="monospace">경비실</text>
-            </svg>
+            <img class="mug art" src="art/mug.png" alt="" draggable="false">
             <span id="mug-cd" class="mug-cd">커피</span>
           </button>
           <button id="nap" class="mug-btn nap-btn" type="button" aria-label="몰래 쪽잠 자기 (근무당 한 번)">
-            <svg class="nap" viewBox="0 -6 110 96" role="presentation">
-              <path d="M10 40 C30 32 80 32 100 40 C106 54 106 68 100 82 C80 88 30 88 10 82 C4 68 4 54 10 40 Z" fill="#dfe6f2" stroke="#14161b" stroke-width="3" />
-              <path d="M26 58 C44 66 66 66 84 58" fill="none" stroke="#9fb0cc" stroke-width="4" />
-              <path d="M58 14 H72 L58 28 H72 M80 -2 H90 L80 8 H90" fill="none" stroke="#a77be0" stroke-width="4" />
-            </svg>
+            <img class="nap art" src="art/nap.png" alt="" draggable="false">
             <span id="nap-cd" class="mug-cd">쪽잠</span>
           </button>
           <button id="ramen" class="mug-btn ramen-btn" type="button" aria-label="컵라면 끓여 먹기 (근무당 한 번)">
-            <svg class="ramen" viewBox="0 -6 90 96" role="presentation">
-              <path d="M12 22 L78 22 L68 86 L22 86 Z" fill="#e0a02c" stroke="#14161b" stroke-width="3" />
-              <path d="M15 42 L75 42 L71 66 L19 66 Z" fill="#c23b2e" />
-              <text x="45" y="59" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">라면</text>
-              <rect x="8" y="14" width="74" height="9" fill="#f3ead0" stroke="#14161b" stroke-width="3" />
-              <path class="steam" d="M32 8 C28 2 36 0 32 -5 M56 8 C52 2 60 0 56 -5" fill="none" stroke="#9ab" stroke-width="2" opacity=".6" />
-            </svg>
+            <img class="ramen art" src="art/ramen.png" alt="" draggable="false">
             <span id="ramen-cd" class="mug-cd">컵라면</span>
           </button>
-          <button id="act-record" class="act-obj pencil-btn" type="button" aria-label="기록한다 (연필)"><svg class="pencil" viewBox="0 0 160 60" role="presentation" aria-hidden="true">
-            <g transform="rotate(-14 80 30)">
-              <rect x="10" y="33" width="148" height="8" fill="#1a120c" />
-              <path d="M8 30 L26 21 L26 39 Z" fill="#e8c9a0" stroke="#14161b" stroke-width="2" />
-              <path d="M8 30 L14 27 L14 33 Z" fill="#2a241a" />
-              <rect x="26" y="21" width="108" height="18" fill="#e3b33c" stroke="#14161b" stroke-width="2" />
-              <rect x="27" y="22" width="106" height="4" fill="#f6d36b" />
-              <path d="M26 33 L134 33" stroke="#b98a2a" stroke-width="3" />
-              <rect x="134" y="21" width="10" height="18" fill="#9aa0a6" stroke="#14161b" stroke-width="2" />
-              <rect x="144" y="21" width="12" height="18" fill="#d98a8a" stroke="#14161b" stroke-width="2" />
-            </g>
-          </svg><span>기록</span></button>
-          <button id="act-broadcast" class="act-obj mic-btn" type="button" aria-label="방송을 내보낸다 (마이크)"><svg class="mic" viewBox="0 0 60 100" role="presentation" aria-hidden="true"><ellipse cx="30" cy="92" rx="24" ry="6" fill="#14161b"/><rect x="26" y="52" width="8" height="38" fill="#4a4e58" stroke="#14161b" stroke-width="2"/><rect x="14" y="84" width="32" height="8" rx="3" fill="#2a2d33" stroke="#14161b" stroke-width="2"/><rect x="16" y="6" width="28" height="46" rx="14" fill="#9aa0a6" stroke="#14161b" stroke-width="3"/><path d="M20 20 H40 M20 28 H40 M20 36 H40" stroke="#4a4e58" stroke-width="2"/><rect x="20" y="10" width="6" height="14" rx="3" fill="#d6dae0"/></svg><span>마이크</span></button>
-          <svg id="kb" class="keyboard" viewBox="0 0 490 176" role="presentation" aria-hidden="true"></svg>
-          <svg id="ms" class="mouse" viewBox="0 0 100 170" role="presentation" aria-hidden="true"></svg>
+          <button id="act-record" class="act-obj pencil-btn" type="button" aria-label="기록한다 (연필)"><img class="pencil art" src="art/pencil.png" alt="" draggable="false"><span>기록</span></button>
+          <button id="act-broadcast" class="act-obj mic-btn" type="button" aria-label="방송을 내보낸다 (마이크)"><img class="mic art" src="art/mic.png" alt="" draggable="false"><span>마이크</span></button>
+          <img class="keyboard art" src="art/keyboard.png" alt="" draggable="false">
+          <img class="mouse art" src="art/mouse.png" alt="" draggable="false">
           <button id="phone" class="phone" type="button" aria-label="전화 받기">
-            <svg viewBox="0 0 164 132" role="presentation">
-              <!-- 그림자 -->
-              <path d="M10 112 L152 100 L158 116 L16 128 Z" fill="#1a120c" />
-              <!-- 몸통: 윗면 · 앞면 · 오른쪽 옆면 -->
-              <path d="M30 56 L126 48 L150 74 L12 86 Z" fill="#b84a3c" stroke="#0e0f12" stroke-width="2.5" />
-              <path d="M34 58 L124 50 L128 54 L36 62 Z" fill="#e07a6a" />
-              <path d="M14 84 L148 72 L150 74 L12 86 Z" fill="#d06a5c" />
-              <path d="M12 86 L150 74 L150 102 L12 116 Z" fill="#8f3a31" stroke="#0e0f12" stroke-width="2.5" />
-              <path d="M12 106 L150 93 L150 102 L12 116 Z" fill="#6e241d" />
-              <path d="M150 74 L156 80 L156 106 L150 102 Z" fill="#4e1914" stroke="#0e0f12" stroke-width="2" />
-              <!-- 앞면 스피커 구멍 -->
-              <g fill="#4e1914"><rect x="62" y="92" width="4" height="9" /><rect x="70" y="91" width="4" height="9" /><rect x="78" y="90" width="4" height="9" /><rect x="86" y="89" width="4" height="9" /><rect x="94" y="88" width="4" height="9" /></g>
-              <!-- 받침 다리 -->
-              <rect x="16" y="113" width="12" height="5" fill="#2a1a14" /><rect x="136" y="100" width="12" height="5" fill="#2a1a14" />
-              <!-- 다이얼 -->
-              <ellipse cx="82" cy="68" rx="30" ry="11" fill="#c9b98a" stroke="#0e0f12" stroke-width="2.5" />
-              <ellipse cx="82" cy="66" rx="28" ry="10" fill="#f3ead0" />
-              <g fill="#0e0f12">
-                <ellipse cx="60" cy="66" rx="3.2" ry="2" /><ellipse cx="64" cy="61" rx="3.2" ry="2" /><ellipse cx="72" cy="58" rx="3.2" ry="2" /><ellipse cx="82" cy="57" rx="3.2" ry="2" />
-                <ellipse cx="92" cy="58" rx="3.2" ry="2" /><ellipse cx="100" cy="61" rx="3.2" ry="2" /><ellipse cx="104" cy="66" rx="3.2" ry="2" /><ellipse cx="100" cy="71" rx="3.2" ry="2" />
-                <ellipse cx="64" cy="71" rx="3.2" ry="2" /><ellipse cx="72" cy="74" rx="3.2" ry="2" />
-              </g>
-              <ellipse cx="82" cy="66" rx="9" ry="3.6" fill="#b84a3c" stroke="#0e0f12" stroke-width="1.5" />
-              <ellipse cx="80" cy="65" rx="4" ry="1.4" fill="#e07a6a" />
-              <rect x="92" y="72" width="8" height="3" fill="#9aa0a6" stroke="#0e0f12" stroke-width="1" />
-              <!-- 수화기 받침 -->
-              <path d="M36 44 L44 43 L46 58 L38 59 Z" fill="#2a2d33" stroke="#0e0f12" stroke-width="2" />
-              <path d="M118 37 L126 36 L128 51 L120 52 Z" fill="#2a2d33" stroke="#0e0f12" stroke-width="2" />
-              <!-- 수화기 -->
-              <path d="M36 32 L126 24 L130 34 L40 42 Z" fill="#2a2d33" stroke="#0e0f12" stroke-width="2.5" />
-              <path d="M38 33 L124 25 L125 28 L39 36 Z" fill="#4a4e58" />
-              <path d="M40 42 L130 34 L130 40 L40 48 Z" fill="#16181d" stroke="#0e0f12" stroke-width="2" />
-              <ellipse cx="34" cy="42" rx="17" ry="8" fill="#2a2d33" stroke="#0e0f12" stroke-width="2.5" />
-              <ellipse cx="34" cy="39" rx="12" ry="4.5" fill="#4a4e58" />
-              <ellipse cx="34" cy="39" rx="6" ry="2" fill="#16181d" />
-              <ellipse cx="130" cy="34" rx="17" ry="8" fill="#2a2d33" stroke="#0e0f12" stroke-width="2.5" />
-              <ellipse cx="130" cy="31" rx="12" ry="4.5" fill="#4a4e58" />
-              <ellipse cx="130" cy="31" rx="6" ry="2" fill="#16181d" />
-              <!-- 꼬불꼬불 전화선 -->
-              <path d="M14 100 C2 100 2 94 8 92 C0 90 0 84 7 82 C-1 80 0 74 7 72 C0 70 1 64 8 63 C2 61 4 55 12 55 C6 53 10 47 20 47" fill="none" stroke="#16181d" stroke-width="3.5" />
-              <path d="M14 100 C2 100 2 94 8 92 C0 90 0 84 7 82 C-1 80 0 74 7 72 C0 70 1 64 8 63 C2 61 4 55 12 55" fill="none" stroke="#4a4e58" stroke-width="1.2" />
-            </svg>
+            <img class="phone-img art" src="art/phone.png" alt="" draggable="false">
             <span class="phone-label"><i class="pl-idle">신고</i><i class="pl-ring">받기</i></span>
           </button>
         </div>
@@ -215,7 +129,7 @@
     </section>
   </main>
 
-  <!-- 순서 중요: 기본 기록 → 사건 → 고급 모드 → 증명사진 → 장부 조사 → 3D(three.js) → CCTV → 소리 → 게임 엔진 -->
+  <!-- 순서 중요: 기본 기록 → 사건 → 증명사진 → 장부 조사 → 3D(three.js) → CCTV → 소리 → 게임 엔진 -->
   <script src="data.js"></script>
   <script src="events.js"></script>
   <script src="portraits.js"></script>

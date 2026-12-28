@@ -3,7 +3,7 @@
 //   시계(실제 4초 = 게임 1분, 22:00 → 01:00) · 사건 발생(15분 또는 30분마다, 겹치지 않게)
 //   CCTV 카메라 6대 전환 · 전화 · 업무 게시판 · 사건 처리 창(장부 조사) · 수칙에 맞는 행동(연필 · 마이크 · 전화기 · 전등 스위치 · 가만히 있기)
 //   안전도 · 피로도 · 커피 · 컵라면 · 쪽잠 미니게임 · 지지직 · 점프 스케어 · 근무 종료 정산서
-// 장부 조사(책 · 필터링 · 고급 모드)는 investigate.js (Inv), CCTV 화면은 scenes.js (CctvView),
+// 장부 조사(책 · 필터링)는 investigate.js (Inv), CCTV 화면은 scenes.js (CctvView),
 // 소리는 sound.js (Sfx), 사건 내용은 events.js, 장부 기록은 data.js 가 맡는다.
 // ============================================================
 
@@ -528,16 +528,22 @@ function coffee() {
   const m = openModal({ title: "커피 한 잔 · 떨리는 손", cls: "coffee-win" });
   m.body.appendChild(mk("p", "hint", `잔이 기울면 반대쪽을 꾹 눌러 바로잡으세요 (◀ ▶ 방향키도 돼요). ${CFG.CUP_SEC}초 동안 커피를 많이 남길수록 피로도가 더 내려가고, 다 쏟으면 효과가 없어요. 피곤할수록 손이 더 떨려요.`));
   const stage = mk("div", "cup-stage");
-  stage.innerHTML = `<svg viewBox="-10 -8 100 100" shape-rendering="crispEdges" aria-hidden="true">${px(62, 32, 16, 6, "#7a2f2a")}${px(72, 38, 6, 20, "#7a2f2a")}${px(62, 58, 16, 6, "#7a2f2a")}${px(8, 16, 56, 70, "#14161b")}${px(12, 20, 48, 62, "#8f3a31")}${px(12, 20, 8, 62, "#ad4d42")}<rect class="cup-coffee" x="16" y="20" width="40" height="58" fill="#3a2114"/>${px(20, 44, 32, 18, "#efe6c8")}<text x="36" y="57" text-anchor="middle" font-size="10" font-weight="800" fill="#8f3a31">경비실</text></svg>`;
+  stage.innerHTML = `<svg viewBox="-14 -20 92 92" aria-hidden="true"><ellipse class="cup-puddle" cx="24" cy="60" rx="0" ry="3" fill="#5a2f17"/><g class="cup-body"><clipPath id="cup-in"><rect x="4" y="5" width="40" height="49"/></clipPath><g clip-path="url(#cup-in)"><g class="cup-coffee"><rect x="-40" y="0" width="130" height="90" fill="#4a2814"/><rect x="-40" y="0" width="130" height="2" fill="#b87a42"/><rect x="-40" y="2" width="130" height="3" fill="#6b3d20"/></g></g><image href="art/cupglass.png" width="64" height="60"/></g></svg>`;
   const go = mk("button", "primary big", "마시기 ▶"); go.type = "button";
   const L = mk("button", "cup-side l", "◀"), R = mk("button", "cup-side r", "▶");
   [[L, "왼쪽으로"], [R, "오른쪽으로"]].forEach(([b, name]) => { b.type = "button"; b.tabIndex = -1; b.disabled = true; b.setAttribute("aria-label", name + " 바로잡기"); });
-  stage.append(L, R, go);
+  stage.append(L, R);
   const res = mk("p", "breath-res");
-  m.body.append(stage, res);
-  const cup = stage.firstChild, liquid = cup.querySelector(".cup-coffee");
+  m.body.append(stage, go, res);
+  const cup = stage.querySelector(".cup-body"), liquid = stage.querySelector(".cup-coffee"), puddle = stage.querySelector(".cup-puddle");
   const s = { a: 0, v: 0, t: 0, p: Math.random() * 6.3, q: Math.random() * 6.3, left: 100 };
   let push = 0, raf = 0, last = 0;
+  const pourLevel = () => {                                         // 잔이 기울어도 커피 윗면은 수평. 쏟은 만큼 책상에 고인다
+    const y = 54 - 44 * s.left / 100;
+    liquid.setAttribute("transform", `translate(0 ${y.toFixed(1)}) rotate(${(-s.a).toFixed(1)} 24 0)`);
+    puddle.setAttribute("rx", (100 - s.left) * 0.34);
+  };
+  pourLevel();
   const finishCoffee = (closed) => {
     cancelAnimationFrame(raf); raf = 0;
     if (G.over) return;
@@ -557,9 +563,9 @@ function coffee() {
   const anim = (now) => {
     let dt = Math.min(0.1, (now - last) / 1000); last = now;       // 탭을 옮겼다 와도 한꺼번에 넘어가지 않게
     for (; dt > 0; dt -= 1 / 60) cupStep(s, push, Math.min(dt, 1 / 60), CFG.CUP_SHAKE + G.fatigue * CFG.CUP_SHAKE_FAT);
-    cup.style.transform = `rotate(${s.a.toFixed(1)}deg)`;
+    cup.setAttribute("transform", `rotate(${s.a.toFixed(1)} 24 57)`);
     stage.classList.toggle("spill", Math.abs(s.a) > CFG.CUP_SPILL_AT);
-    liquid.setAttribute("height", 58 * s.left / 100); liquid.setAttribute("y", 78 - 58 * s.left / 100);
+    pourLevel();
     res.textContent = `남은 커피 ${Math.ceil(s.left)}% · ${Math.max(0, Math.ceil(CFG.CUP_SEC - s.t))}초`;
     if (s.left <= 0 || s.t >= CFG.CUP_SEC) finishCoffee(); else raf = requestAnimationFrame(anim);
   };
@@ -611,23 +617,29 @@ function pourStep(s, dt) {
   }
 }
 
+const PIC = Object.fromEntries(["pourbg", "bowl", "kettle"].map((n) => { const im = new Image(); im.src = `art/${n}.png`; return [n, im]; }));
 // 220 × 125 칸짜리 도트 그림. 컵 안쪽 높이 60칸 = 물 100%
 function drawPour(c, s, line) {
   const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
-  const X = (v) => v * 2.2, half = X(CFG.BOWL_HALF), cx = X(s.cup), kx = X(s.x), top = 52, bottom = 112, level = bottom - 60 * s.water / 100;
-  r(0, 0, 220, 125, "#2a2f42"); r(0, 114, 220, 11, "#5a4230"); r(0, 114, 220, 2, "#7a5a40");
-  s.spills.forEach((x) => r(X(x) - 5, 116, 10, 3, "#8fc7e6"));
-  r(cx - half - 4, top, half * 2 + 8, 62, "#14161b"); r(cx - half - 2, top, half * 2 + 4, 60, "#e0a02c"); r(cx - half, top, half * 2, 60, "#f3ead0");
-  for (let y = 88; y < bottom; y += 4) r(cx - half, y, half * 2, 2, y % 8 ? "#cf9f38" : "#e8c25a");
-  c.globalAlpha = 0.65; r(cx - half, level, half * 2, bottom - level, "#d66028"); c.globalAlpha = 1;
-  if (s.water > 0) r(cx - half, level, half * 2, 1, "#ffb27a");
+  const pic = (n, x, y) => { if (PIC[n].complete && PIC[n].naturalWidth) c.drawImage(PIC[n], Math.round(x), Math.round(y)); };
+  const X = (v) => v * 2.2, half = X(CFG.BOWL_HALF), cx = X(s.cup), kx = X(s.x), bottom = 112, level = bottom - 60 * s.water / 100;
+  r(0, 0, 220, 125, "#101a20"); pic("pourbg", 0, 0);
+  s.spills.forEach((x) => { r(X(x) - 7, 116, 14, 4, "#5f93a8"); r(X(x) - 5, 116, 8, 1, "#c4e6ee"); });
+  r(cx - half - 4, 118, half * 2 + 8, 2, "#3a1a16");               // 컵 그림자
+  r(cx - half, 52, half * 2, 60, "#4a3626"); r(cx - half, 52, half * 2, 4, "#2e2018");
+  r(cx - half, 88, half * 2, bottom - 88, "#b07f2c");
+  for (let row = 0; row < 5; row++) for (let i = 0; i < 28; i++) { const y = 88 + row * 5 + Math.round(1.6 * Math.sin(i * 0.9 + row * 2)); r(cx - half + i * 2, y, 2, 3, "#e8c25a"); r(cx - half + i * 2, y, 2, 1, "#fbe08a"); }   // 꼬불꼬불한 면
+  r(cx - 16, 84, 6, 3, "#5fae5a"); r(cx + 6, 85, 5, 3, "#d9573a"); r(cx - 2, 84, 4, 3, "#f3ead0");                                                                       // 건더기
+  c.globalAlpha = 0.6; r(cx - half, level, half * 2, bottom - level, "#d0581f"); c.globalAlpha = 1;
+  if (s.water > 0) r(cx - half, level, half * 2, 2, "#ffb765");
+  if (s.water > 15) for (let i = 0; i < 3; i++) { const p = (s.t * 0.5 + i / 3) % 1; c.globalAlpha = 0.5 * (1 - p); r(cx - 14 + i * 13 + 3 * Math.sin(p * 9 + i), level - 6 - p * 24, 3, 6, "#e8f1ec"); c.globalAlpha = 1; }   // 김
+  pic("bowl", cx - 34.5, 49);
   const ly = bottom - 60 * line / 100;
-  for (let x = -half - 8; x < half + 8; x += 6) r(cx + x, ly, 4, 2, "#ff3b4e");
-  s.drops.forEach((d) => { const f = (s.t - d.at) / CFG.POUR_FALL, end = Math.abs(d.x - s.cup) <= CFG.BOWL_HALF ? level : 114; r(X(d.x) - 2, 30 + (end - 30) * f * f, 4, 6, "#bfe6ff"); });
-  const y = s.flow ? 3 : 0;                                        // 부을 때 주둥이를 낮춘다
-  r(kx - 3, 18 + y, 6, 9, "#14161b"); r(kx - 2, 18 + y, 4, 8, "#b8c0d0"); r(kx + 1, 16 + y, 10, 6, "#14161b"); r(kx + 1, 17 + y, 10, 4, "#b8c0d0");
-  r(kx + 9, 6, 34, 22, "#14161b"); r(kx + 11, 8, 30, 18, "#b8c0d0"); r(kx + 11, 8, 30, 4, "#e2e7f0"); r(kx + 20, 2, 12, 5, "#14161b"); r(kx + 22, 3, 8, 3, "#5b3a22");
-  r(kx + 13, 14, 26, 8, "#14161b"); r(kx + 14, 15, 24 * s.tank / s.full, 6, "#4f9dff");   // 남은 물
+  for (let x = -half - 8; x < half + 8; x += 6) r(cx + x, ly, 4, 2, "#ff4a3d");
+  s.drops.forEach((d) => { const f = (s.t - d.at) / CFG.POUR_FALL, end = Math.abs(d.x - s.cup) <= CFG.BOWL_HALF ? level : 114, y = 25 + (end - 25) * f * f; r(X(d.x) - 2, y, 4, 7, "#8fd0e6"); r(X(d.x) - 2, y, 1, 7, "#e6fbff"); });
+  const y = s.flow ? 3 : 0;                                        // 부을 때 주전자를 낮춘다
+  r(kx + 17, 22 + y, 24, 8, "#101a20"); r(kx + 17, 22 + y, 24 * s.tank / s.full, 8, "#4fa8d8"); r(kx + 17, 22 + y, 24 * s.tank / s.full, 2, "#a8e2f6");   // 남은 물
+  pic("kettle", kx - 4, 1 + y);
 }
 
 function ramen() {
@@ -968,7 +980,7 @@ GUIDE.push(
       <text x="10" y="22" font-size="10" font-weight="800" fill="#cfe">안전도</text>
       <rect x="50" y="13" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="14" width="70" height="9" rx="2" fill="#3fbf75"/>
       <text x="10" y="44" font-size="10" font-weight="800" fill="#cfe">피로도</text>
-      <rect x="50" y="35" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="36" width="35" height="9" rx="2" fill="#a77be0"/>
+      <rect x="50" y="35" width="100" height="11" rx="3" fill="#15171f" stroke="#3a3e50"/><rect x="51" y="36" width="35" height="9" rx="2" fill="#d98a4a"/>
       <path d="M62 64 C82 64 82 92 62 92" fill="none" stroke="#14161b" stroke-width="7"/>
       <path d="M22 56 L66 56 L62 102 L28 102 Z" fill="#8f3a31" stroke="#14161b" stroke-width="3"/>
       <rect x="86" y="62" width="64" height="38" rx="10" fill="#e8ecf6" stroke="#14161b" stroke-width="3"/><path d="M92 72 Q118 66 144 72" fill="none" stroke="#b9c3de" stroke-width="3"/>
@@ -1161,93 +1173,7 @@ el.btnMute.addEventListener("click", toggleMute);
 Inv.onLens = (l) => { if (G && G.running) G.lenses.push(Object.assign({ min: G.min }, l)); };
 setupView();
 
-// 책상 위 장비(장식): 기계식 키보드와 유선 마우스. 어둡고 녹슨 금속 느낌으로 직접 그린다.
-(function drawGear() {
-  const NS = "http://www.w3.org/2000/svg";
-  const el_ = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v)); if (parent) parent.appendChild(n); return n; };
-  let seed = 20261118;
-  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
-
-  // ----- 키보드 -----
-  const kb = document.getElementById("kb");
-  if (kb) {
-    const U = 31, KH = 22, PAD = 12;
-    const defs = el_("defs", {}, kb);
-    const grad = el_("linearGradient", { id: "kb-case", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-    el_("stop", { offset: "0", "stop-color": "#2b2520" }, grad); el_("stop", { offset: "1", "stop-color": "#15120f" }, grad);
-    el_("rect", { x: 2, y: 2, width: 486, height: 172, rx: 11, fill: "url(#kb-case)", stroke: "#5a3a22", "stroke-width": 3 }, kb);
-    el_("rect", { x: 8, y: 8, width: 474, height: 160, rx: 8, fill: "#1b1713", stroke: "#0d0b09", "stroke-width": 2 }, kb);   // 스위치 플레이트
-    [[10, 10], [480, 10], [10, 166], [480, 166]].forEach(([x, y]) => { el_("circle", { cx: x, cy: y, r: 2.4, fill: "#7a4a2a" }, kb); });   // 나사
-    const rows = [
-      [[1], [1, "gap"], [1, 1, 1, 1], [0.5, "gap"], [1, 1, 1, 1], [0.5, "gap"], [1, 1, 1, 1]],
-      [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [2]],
-      [[1.5], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [1.5]],
-      [[1.75], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [2.25]],
-      [[2.25], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [2.75]],
-      [[1.25, 1.25, 1.25], [6.25], [1.25, 1.25, 1.25, 1.25]],
-    ];
-    // 위 배열을 단순한 폭 목록으로 펴 준다 (gap 표시는 빈칸)
-    const flat = rows.map((r) => {
-      const out = [];
-      r.flat().forEach((v) => { out.push(v); });
-      return out.filter((v) => v !== "gap");
-    });
-    const gapAfter = { 0: [0, 0, 0, 0, 0, 0] };   // (함수키 줄은 아래에서 따로 간격을 준다)
-    const accent = new Set(["0:0", "1:13", "3:12", "4:11", "5:3"]);   // 녹이 많이 슨 포인트 키 (Esc · Backspace · Enter · 오른쪽 Shift · 스페이스)
-    const keyLayout = [];
-    // 함수키 줄
-    let x = PAD;
-    keyLayout.push([[x, 1]]); x += U * 2;
-    for (let g = 0; g < 3; g++) { for (let i = 0; i < 4; i++) { keyLayout[0].push([x, 1]); x += U; } x += U * 0.5; }
-    // 나머지 줄
-    for (let r = 1; r < 6; r++) {
-      x = PAD; keyLayout.push([]);
-      flat[r].forEach((w) => { keyLayout[r].push([x, w]); x += U * w; });
-    }
-    const caps = el_("g", {}, kb);
-    keyLayout.forEach((row, r) => {
-      const y = 15 + r * 25 + (r > 0 ? 5 : 0);
-      row.forEach(([kx, w], c) => {
-        const wk = w * U - 3, hot = accent.has(`${r}:${c}`);
-        el_("rect", { x: kx, y, width: wk, height: KH, rx: 3.5, fill: hot ? "#2a140a" : "#120f0c" }, caps);                    // 키캡 옆면
-        el_("rect", { x: kx + 1.5, y: y + 0.5, width: wk - 3, height: KH - 5, rx: 3, fill: hot ? "#5a2f17" : "#2f2923", stroke: hot ? "#7a4120" : "#443a30", "stroke-width": 1 }, caps);   // 윗면
-        el_("rect", { x: kx + 4, y: y + 3, width: wk - 8, height: 3, rx: 1.5, fill: "#fff", opacity: 0.06 }, caps);            // 윗면 반사
-        // 녹 얼룩
-        if (hot || rnd() < 0.34) {
-          const rx = 2 + rnd() * (wk / 3.2), ry = 1.5 + rnd() * 4;
-          el_("ellipse", { cx: kx + 4 + rnd() * (wk - 8), cy: y + 4 + rnd() * 8, rx, ry, fill: rnd() < 0.7 ? "#a0582a" : "#7a3a1a", opacity: (hot ? 0.5 : 0.18 + rnd() * 0.22).toFixed(2) }, caps);
-        }
-        if (rnd() < 0.08) el_("line", { x1: kx + 5, y1: y + 12, x2: kx + 5 + wk * 0.45, y2: y + 6, stroke: "#8a8070", "stroke-width": 0.8, opacity: 0.35 }, caps);   // 긁힌 자국
-      });
-    });
-    // 케이스 모서리의 녹물 자국
-    el_("path", { d: "M2 90 C14 96 12 120 4 150", fill: "none", stroke: "#8a4b22", "stroke-width": 5, opacity: 0.35, "stroke-linecap": "round" }, kb);
-    el_("path", { d: "M488 20 C476 30 480 60 486 78", fill: "none", stroke: "#8a4b22", "stroke-width": 4, opacity: 0.3, "stroke-linecap": "round" }, kb);
-  }
-
-  // ----- 마우스 (유선) -----
-  const ms = document.getElementById("ms");
-  if (ms) {
-    const defs = el_("defs", {}, ms);
-    const g = el_("linearGradient", { id: "ms-body", x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
-    el_("stop", { offset: "0", "stop-color": "#352d26" }, g); el_("stop", { offset: "1", "stop-color": "#171310" }, g);
-    el_("path", { d: "M50 42 C50 22 70 24 70 4", fill: "none", stroke: "#15120f", "stroke-width": 4.5, "stroke-linecap": "round" }, ms);          // 케이블
-    el_("path", { d: "M50 42 C50 22 70 24 70 4", fill: "none", stroke: "#4a4036", "stroke-width": 4.5, "stroke-dasharray": "2.5 3.5", "stroke-linecap": "round" }, ms);   // 꼬아 짠 겉감
-    const body = "M16 86 C16 54 32 44 50 44 C68 44 84 54 84 86 L84 130 C84 154 68 166 50 166 C32 166 16 154 16 130 Z";
-    el_("path", { d: body, fill: "url(#ms-body)", stroke: "#5a3a22", "stroke-width": 3 }, ms);
-    el_("path", { d: "M50 44 L50 100", stroke: "#0d0b09", "stroke-width": 2.5 }, ms);                         // 좌우 버튼 틈
-    el_("path", { d: "M17 100 C34 106 66 106 83 100", fill: "none", stroke: "#0d0b09", "stroke-width": 2.5 }, ms);
-    el_("rect", { x: 44, y: 58, width: 12, height: 26, rx: 5, fill: "#241d17", stroke: "#6b4a2a", "stroke-width": 1.5 }, ms);   // 휠
-    for (let i = 0; i < 5; i++) el_("line", { x1: 45, y1: 62 + i * 5, x2: 55, y2: 62 + i * 5, stroke: "#8a4b22", "stroke-width": 1 }, ms);
-    el_("rect", { x: 12, y: 112, width: 6, height: 18, rx: 2.5, fill: "#241d17", stroke: "#5a3a22", "stroke-width": 1.5 }, ms);   // 옆 버튼
-    [[30, 120, 9, 5, 0.42], [68, 140, 8, 6, 0.36], [38, 70, 7, 4, 0.3], [62, 92, 6, 4, 0.34]].forEach(([cx, cy, rx, ry, o]) => el_("ellipse", { cx, cy, rx, ry, fill: "#a0582a", opacity: o }, ms));   // 녹
-    el_("path", { d: "M28 150 C40 158 60 158 72 150", fill: "none", stroke: "#8a4b22", "stroke-width": 3, opacity: 0.4, "stroke-linecap": "round" }, ms);
-    el_("path", { d: "M22 66 L38 50", stroke: "#fff", "stroke-width": 2, opacity: 0.07, "stroke-linecap": "round" }, ms);          // 윗면 반사
-  }
-})();
-
-// 책상 위 그림을 모두 도트 그래픽으로 바꾼다 (글자는 그대로)
-[["#kb", 3.2], ["#ms", 3], [".frame", 3.2], [".mug", 3.4], [".nap", 3.4], [".ramen", 3.4], [".pencil", 2.4], [".mic", 2], ["#phone svg", 1.7]].forEach(([sel, u]) => Pixel.replace(document.querySelector(sel), u));
+Pixel.replace(document.querySelector(".frame"), 3.2);   // 이달의 직원 액자를 도트로 (다른 물건은 art/*.png)
 
 CctvView.init(el.cctv);
 CctvView.onScare = jumpScare;

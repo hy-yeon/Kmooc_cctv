@@ -11,7 +11,7 @@
 // ============================================================
 
 const CctvView = (() => {
-  const W = 320, H = 180, FPS = 20, LAMP = 1.35;      // W,H: 꼭짓점 떨림 격자의 기준 해상도
+  const W = 320, H = 180, FPS = 20, LAMP = 1.2, WALL = 0xa8a08c;      // W,H: 꼭짓점 떨림 격자의 기준 해상도
   let renderer = null, scene = null, camera = null;
   let running = false, last = 0, acc = 0, time = 0, ok = false, host = null;
   let current = "1F";
@@ -396,42 +396,51 @@ const CctvView = (() => {
   function buildShell() {
     const len = HALL.halfLen * 2, depth = HALL.front - HALL.back, midZ = (HALL.front + HALL.back) / 2;
     const floorTex = pixelTexture(16, 16, (g) => {
-      g.fillStyle = "#8a9a9a"; g.fillRect(0, 0, 16, 16);
-      g.fillStyle = "#6c7a7a"; g.fillRect(0, 0, 8, 8); g.fillRect(8, 8, 8, 8);
-      g.fillStyle = "#9aabab"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
+      g.fillStyle = "#b8a07c"; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = "#9c8463"; g.fillRect(0, 0, 8, 8); g.fillRect(8, 8, 8, 8);
+      g.fillStyle = "#cab48f"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16);
     });
     floorTex.repeat.set(len, depth);
-    floorMat = lambert(0x5a6666, { map: floorTex });
+    floorMat = lambert(0x8c7c62, { map: floorTex });
     const floor = put(scene, new THREE.PlaneGeometry(len, depth), floorMat, 0, 0, midZ);
     floor.rotation.x = -Math.PI / 2;
 
     const wallTex = pixelTexture(16, 32, (g) => {
       const r = rand(7);
-      g.fillStyle = "#c8ccc6"; g.fillRect(0, 0, 16, 32);
-      for (let i = 0; i < 60; i++) { g.fillStyle = r() > 0.5 ? "#d4d8d2" : "#b8bcb6"; g.fillRect((r() * 16) | 0, (r() * 32) | 0, 1, 1); }
-      g.fillStyle = "#7a827e"; g.fillRect(0, 22, 16, 10);
-      g.fillStyle = "#5c6460"; g.fillRect(0, 21, 16, 1);
+      g.fillStyle = "#e6d9b8"; g.fillRect(0, 0, 16, 32);
+      for (let i = 0; i < 60; i++) { g.fillStyle = r() > 0.5 ? "#eee2c4" : "#dacba6"; g.fillRect((r() * 16) | 0, (r() * 32) | 0, 1, 1); }
+      g.fillStyle = "#97795a"; g.fillRect(0, 22, 16, 10);
+      g.fillStyle = "#806347"; g.fillRect(3, 24, 1, 6); g.fillRect(12, 24, 1, 6); g.fillRect(3, 24, 10, 1);   // 나무 패널 홈
+      g.fillStyle = "#bd9c72"; g.fillRect(0, 21, 16, 1);
     });
-    wallMat = lambert(0x5c6660, { map: wallTex });
+    wallMat = lambert(WALL, { map: wallTex });
     const backTex = wallTex.clone(); backTex.needsUpdate = true; backTex.repeat.set(len / 2, 1);
-    put(scene, new THREE.PlaneGeometry(len, HALL.height), lambert(0xffffff, { map: backTex, color: 0x5c6660 }), 0, HALL.height / 2, HALL.back).userData.back = true;
+    put(scene, new THREE.PlaneGeometry(len, HALL.height), lambert(0xffffff, { map: backTex, color: WALL }), 0, HALL.height / 2, HALL.back).userData.back = true;
     [-1, 1].forEach((side) => {
       const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(depth / 2, 1);
-      const wall = put(scene, new THREE.PlaneGeometry(depth, HALL.height), lambert(0x5c6660, { map: t }), side * HALL.halfLen, HALL.height / 2, midZ);
+      const wall = put(scene, new THREE.PlaneGeometry(depth, HALL.height), lambert(WALL, { map: t }), side * HALL.halfLen, HALL.height / 2, midZ);
       wall.rotation.y = -side * Math.PI / 2;
     });
-    const ceil = put(scene, new THREE.PlaneGeometry(len, depth), lambert(0x30363a), 0, HALL.height, midZ);
+    const ceil = put(scene, new THREE.PlaneGeometry(len, depth), lambert(0x9a8a70), 0, HALL.height, midZ);
     ceil.rotation.x = Math.PI / 2;
 
+    const glowTex = pixelTexture(28, 24, (g) => {                                      // 위에서 아래로 퍼지는 빛 (계단처럼 끊긴 도트)
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 28; x++) {
+        const v = y / 24, half = 5 + v * 9, a = Math.max(0, 1 - Math.abs(x - 13.5) / half) * (1 - v) * 1.3;
+        g.fillStyle = `rgba(255,255,255,${Math.min(1, Math.round(a * 6) / 6)})`; g.fillRect(x, y, 1, 1);
+      }
+    });
     [-5.5, -1.8, 1.8, 5.5].forEach((x) => {
-      const mat = basic(0xfff3c4);
+      const mat = basic(0xfff0c0);
       put(scene, box(0.9, 0.06, 0.35), mat, x, HALL.height - 0.04, 0.6);
-      const light = new THREE.PointLight(0xffe6b0, LAMP, 10, 1.2);
+      const light = new THREE.PointLight(0xffdfa6, LAMP, 10, 1.2);
       light.position.set(x, 2.6, 0.8);
       scene.add(light);
       lamps.push({ mat, light });
+      const pool = put(scene, new THREE.PlaneGeometry(4.2, HALL.height), basic(0xffd48a, { map: glowTex, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false }), x, HALL.height / 2, HALL.back + 0.015);   // 벽에 번지는 불빛
+      pool.renderOrder = 1;
     });
-    scene.add(new THREE.AmbientLight(0x8fa3aa, 0.6));
+    scene.add(new THREE.AmbientLight(0xfff0d4, 0.66));
   }
 
   // 문 하나 (경첩으로 열린다). 문 그룹을 돌려준다: { x, hinge }
@@ -786,13 +795,13 @@ const CctvView = (() => {
   }
 
   // 구역마다 바닥 색을 조금 다르게
-  const FLOOR_TINT = { B1: 0x4a4e52, "1F": 0x6a6250, "2F": 0x5a6666, "3F": 0x5a6070, "4F": 0x50605a, "5F": 0x625a66 };
+  const FLOOR_TINT = { B1: 0x7c766a, "1F": 0x948468, "2F": 0x8c7c62, "3F": 0x887a68, "4F": 0x7c786a, "5F": 0x8c7a68 };
 
   function show(cam) {
     current = cam;
     if (!ok) return;
     Object.entries(rooms).forEach(([id, r]) => { r.group.visible = id === cam; });
-    floorMat.color.set(FLOOR_TINT[cam] || 0x5a6666);
+    floorMat.color.set(FLOOR_TINT[cam] || 0x8c7c62);
     Object.values(actors).forEach((a) => { if (a.cam === cam) a.dwell = 0; });
     render(0);
   }
