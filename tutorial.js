@@ -50,8 +50,8 @@ const Tutorial = (() => {
 
   const STEPS = [
     { title: "튜토리얼에 오신 걸 환영해요!", text: "연습 사건 하나를 직접 처리하면서 게임 방법을 배워요.\n시간이 멈춰 있고 실패도 없으니 천천히 따라 하세요." },
-    { at: ".clock-box", title: "시계", text: `근무는 밤 22:00부터 새벽 01:00까지예요.\n본 게임에서는 실제 4초가 게임 속 1분이에요.` },
-    { at: ".meter.safety", title: "안전도", text: `아파트가 얼마나 안전한지 보여 줘요. 01:00에 ${CFG.SAFE_GOAL} 이상이면 성공, 0이 되면 바로 실패예요.\n가만히 있어도 ${CFG.SAFE_EVERY}분마다 ${CFG.SAFE_DECAY}씩 줄어요.` },
+    { at: ".clock-box", title: "시계", text: `근무는 밤 22:00부터 24:00까지예요.\n본 게임에서는 실제 4초가 게임 속 1분이에요.` },
+    { at: ".meter.safety", title: "안전도", text: `아파트가 얼마나 안전한지 보여 줘요. 24:00에 ${CFG.SAFE_GOAL} 이상이면 성공, 0이 되면 바로 실패예요.\n가만히 있어도 ${CFG.SAFE_EVERY}분마다 ${CFG.SAFE_DECAY}씩 줄어요.` },
     { at: ".meter.fatigue", title: "피로도", text: `${CFG.FAT_EVERY}분마다 ${CFG.FAT_STEP}씩 쌓여요. ${CFG.BLUR_AT}을 넘으면 CCTV가 흐려지고, 100이 되면 바로 실패예요.` },
     { at: "#btn-tutorial", title: "튜토리얼 버튼", text: "근무하다가 방법이 헷갈리면 누르세요. 하던 근무는 멈춰 두었다가 그대로 이어서 할 수 있어요." },
     { at: "#view", title: "CCTV 화면", text: "아파트 각 층을 보여 줘요. 화면을 바꿔가며 움직이는 동물이 보이면 클릭해요." },
@@ -76,7 +76,7 @@ const Tutorial = (() => {
     { at: "#rules-note", title: "수칙 메모", text: "수칙이 기억나지 않으면 언제든 여기를 눌러 다시 읽어요." },
     { at: ".task-board", run: () => showSamples(), title: "업무 게시판", text: "맡은 사건과 남은 시간이 메모로 붙어요.\n이렇게 사건이 여러 개면, 처리할 메모를 눌러서 골라요." },
     { at: ["#mug", "#nap", "#ramen"], run: () => clearSamples(), title: "피로도 줄이기", text: "커피, 쪽잠, 컵라면을 누르면 미니게임이 시작돼요. 잘하면 피로도를 줄일 수 있어요.\n대신 쪽잠과 컵라면은 근무 중 한 번씩만 할 수 있어요." },
-    { title: "튜토리얼 끝!", text: "01:00이 되면 정산서에서 결과와 사건별 정답 해설을 볼 수 있어요.\n이제 진짜 근무를 할 준비가 됐어요!" },
+    { title: "튜토리얼 끝!", text: "24:00이 되면 정산서에서 결과와 사건별 정답 해설을 볼 수 있어요.\n이제 진짜 근무를 할 준비가 됐어요!" },
   ];
 
   // ---------- 진행 ----------

@@ -1,6 +1,6 @@
 // ============================================================
 // game.js — 야간 근무 시뮬레이션 엔진
-//   시계(실제 4초 = 게임 1분, 22:00 → 01:00) · 사건 발생(15분 또는 30분마다, 겹치지 않게)
+//   시계(실제 4초 = 게임 1분, 22:00 → 24:00) · 사건 발생(CFG.GAPS 분마다)
 //   CCTV 카메라 6대 전환 · 전화 · 업무 게시판 · 사건 처리 창(장부 조사) · 수칙에 맞는 행동(연필 · 마이크 · 전화기 · 전등 스위치 · 가만히 있기)
 //   안전도 · 피로도 · 커피 · 컵라면 · 쪽잠 미니게임 · 지지직 · 점프 스케어 · 근무 종료 정산서
 // 장부 조사(책 · 필터링)는 investigate.js (Inv), CCTV 화면은 scenes.js (CctvView),
@@ -11,8 +11,8 @@
 const SPEED = Number(new URLSearchParams(location.search).get("speed")) || 1;   // 시험용: ?speed=10
 const CFG = {
   MS_PER_MIN: 4000 / SPEED,     // 실제 4초 = 게임 1분
-  END: 180,                     // 22:00 + 180분 = 01:00
-  SPAWN_LAST: 150,              // 00:30 뒤에는 새 사건이 없다 (30분 안에 처리할 수 있도록)
+  END: 120,                     // 22:00 + 120분 = 24:00
+  SPAWN_LAST: 90,               // 23:30 뒤에는 새 사건이 없다 (30분 안에 처리할 수 있도록)
   GAPS: [7, 10, 11],               // 다음 사건까지 (무작위)
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 10, WRONG: -20, MISS: -20, SAFE_DECAY: 2, SAFE_EVERY: 10,   // 안전도: 정답 +20, 오답/놓침 -20, 10분마다 -1
@@ -26,7 +26,7 @@ const CFG = {
   POUR_SEC: 12, POUR_FALL: 0.25, KETTLE: 1.4,       // 12초 안에 붓는다. 물이 떨어지는 데 걸리는 초 · 주전자 물 = 필요한 양의 1.4배
   BOWL_SPEED: 1, BOWL_HALF: 13,                     // 컵이 움직이는 빠르기 · 컵 너비의 절반(화면 너비 %)
   RAMEN_COOK: 3, RAMEN_SOGGY: 10,                   // 3분 뒤 익고, 그 뒤 10분이 지나면 분다
-  NAP_MIN: 30, NAP_LAST: 120,   // 쪽잠: 30분 잔다. 00:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
+  NAP_MIN: 30, NAP_LAST: 60,    // 쪽잠: 30분 잔다. 23:00 뒤에는 못 잔다 (깨면 SPAWN_LAST 를 넘으므로)
   NAP_SOME: 50,                 // 선잠: 악령을 일부만 찾으면 피로도 -50 (모두 찾으면 0)
   NAP_BAD: 25, NAP_BAD_MAX: 95, // 악몽(하나도 못 찾음): 피로도 +25, 단 95까지만 (악몽만으로 근무가 끝나지 않게)
   NAP_GHOSTS: 2, NAP_SEC: 30, NAP_WRONG_SEC: 3,     // 30초 안에 악령 2마리, 엉뚱한 곳을 누르면 3초 줄어든다
@@ -985,7 +985,7 @@ GUIDE.push(
 );
 
 function openGuide(onClose) {
-  const m = openModal({ title: "근무 안내 · 오늘 밤 22:00 → 01:00", cls: "guide", onClose, pause: true });
+  const m = openModal({ title: "근무 안내 · 오늘 밤 22:00 → 24:00", cls: "guide", onClose, pause: true });
   const row = mk("ol", "guide-steps");
   GUIDE.forEach((g, i) => {
     const li = mk("li", "guide-step");
@@ -1023,7 +1023,7 @@ function finish(success, reason) {
   setTimeout(() => showSummary(success, reason), success ? 300 : 900);
 }
 
-// 안전도 · 피로도 그래프 (22:00 ~ 01:00)
+// 안전도 · 피로도 그래프 (22:00 ~ 24:00)
 function historySvg() {
   const W = 640, H = 240, L = 40, R = 14, T = 14, B = 44;
   const x = (m) => L + (m / CFG.END) * (W - L - R), y = (v) => T + (1 - v / 100) * (H - T - B);
@@ -1119,7 +1119,7 @@ function showSummary(success, reason) {
   const right = cases.filter((r) => r.correct).length, wrong = cases.filter((r) => !r.missed && !r.correct).length, missed = cases.filter((r) => r.missed).length;
   m.body.appendChild(courseCard(right));
   m.body.appendChild(mk("p", "choice-banner " + (success ? "ok" : "bad"),
-    reason || (success ? `01:00 근무 완료! 안전도 ${G.safety}로 아파트를 지켜 냈어요.` : `01:00 근무 종료. 안전도 ${G.safety} — 목표(${CFG.SAFE_GOAL})에 못 미쳤어요.`)));
+    reason || (success ? `24:00 근무 완료! 안전도 ${G.safety}로 아파트를 지켜 냈어요.` : `24:00 근무 종료. 안전도 ${G.safety} — 목표(${CFG.SAFE_GOAL})에 못 미쳤어요.`)));
   m.body.appendChild(mk("p", "sum-stats", `처리한 사건 ${cases.length}건 · 올바른 판단 ${right} · 아쉬운 판단 ${wrong} · 놓침 ${missed}  |  최종 안전도 ${G.safety} · 피로도 ${G.fatigue}`));
 
   m.body.appendChild(mk("h3", "", "안전도 · 피로도 그래프"));
