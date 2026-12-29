@@ -181,6 +181,7 @@ const Tutorial = (() => {
     redraw("1F");
     ui = build();
     GUARDS.forEach(([t, f]) => window.addEventListener(t, f, true));
+    window.addEventListener("click", frame);          // 누르면 바로 확인한다 (0.1초를 기다리는 사이 또 누르면 고른 것이 풀린다)
     timer = setInterval(frame, 100);
     go(0);
   }
@@ -188,6 +189,7 @@ const Tutorial = (() => {
   function stop() {
     if (!ui) return;
     clearInterval(timer); timer = null;
+    window.removeEventListener("click", frame);
     GUARDS.forEach(([t, f]) => window.removeEventListener(t, f, true));
     ui.root.remove(); ui = null;
     if (modal) { modal.onClose = null; closeModal(); }

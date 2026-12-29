@@ -422,7 +422,7 @@ function answerPhone(ev) {
   const c = ev.def.call;
   const m = openModal({ title: `☎ 전화 · ${c.room}호 ${c.who} (${c.animal})`, cls: "call-win" });
   const row = mk("div", "call-row");
-  const ph = mk("div", "call-photo"); ph.innerHTML = portraitPx(c.animal);
+  const ph = mk("div", "call-photo"); ph.innerHTML = portraitPx(c.animal, c.who);
   row.append(ph, mk("p", "call-text", "“" + c.text + "”"));
   m.body.appendChild(row);
   const a = mk("div", "check-actions end");
@@ -449,7 +449,7 @@ function openCase(ev) {
   m.body.appendChild(top);
   const sit = mk("div", "case-situation");
   if (d.call) {
-    const ph = mk("div", "call-photo small"); ph.innerHTML = portraitPx(d.call.animal);
+    const ph = mk("div", "call-photo small"); ph.innerHTML = portraitPx(d.call.animal, d.call.who);
     sit.append(ph, mk("p", "", `${d.call.room}호 ${d.call.who}: “${d.call.text}”`));
   } else sit.appendChild(mk("p", "", d.desc));
   m.body.appendChild(sit);

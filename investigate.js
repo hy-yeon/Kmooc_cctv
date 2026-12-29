@@ -292,7 +292,7 @@ const Inv = (() => {
     const page = mk("article", "book-page" + (pg.who ? "" : " unknown") + (dim ? " dim" : ""));
     const head = mk("div", "page-head");
     const photo = mk("div", "id-photo");
-    photo.innerHTML = portraitPx(pg.first.동물);
+    photo.innerHTML = portraitPx(pg.first.동물, pg.who);
     const info = mk("dl", "page-info");
     if (pg.who) info.append(mk("dt", "", "이름"), mk("dd", "", pg.who));          // 같은 동물이라도 이름으로 구분된다
     table.columns.filter((c) => c !== spec.main && !spec.rest.includes(c)).forEach((c) => {

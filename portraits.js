@@ -111,7 +111,7 @@ const portraitSvg = (() => {
 //      작은 캔버스에 그린 뒤 ① 반투명 가장자리를 없애고 ② 색을 그림에 쓰인 색으로만 맞춰(팔레트) 각지게 만든다.
 //      unit = SVG 몇 칸이 도트 하나가 될지 (클수록 도트가 굵다).
 //      그림 속 글자(<text>)는 그림에서 빼고, 도트 그림 위에 보통 글자(HTML)로 올린다.
-//  - portraitPx(동물) → 도트 증명사진 <img> 글자 (책 · 코르크 보드 · 전화 창)
+//  - portraitPx(동물, 주민 key) → 도트 증명사진 <img> 글자 (책 · 코르크 보드 · 전화 창)
 //  - 화면 곳곳의 무늬(코르크 · 나무 책상 · 벽 · 종이 · 금속)도 도트 타일로 만들어 CSS 변수(--tex-…)로 넘긴다.
 // ============================================================
 const Pixel = (() => {
@@ -210,19 +210,21 @@ const Pixel = (() => {
     });
   }
 
-  // 증명사진: 동물마다 한 번만 도트로 그려 둔다
+  // 증명사진: 동물마다, 그리고 털색이 다른 주민(LOOKS)마다 한 번만 도트로 그려 둔다
   const cache = {};
   const ANIMALS = ["햄스터", "토끼", "게코도마뱀", "고양이", "오소리", "사슴", "고슴도치", "염소", "카피바라", "곰", "코알라", "펭귄", ""];
-  ANIMALS.forEach((a) => {
-    const svg = portraitSvg(a || null).replace("<svg ", `<svg xmlns="${NS}" width="100" height="120" `);
+  const keyOf = (animal, who) => (!ANIMALS.includes(animal) ? "" : LOOKS[who] ? who : animal);
+  ANIMALS.map((a) => [a]).concat(RESIDENTS.filter((x) => LOOKS[x.key]).map((x) => [x.animal, x.key])).forEach(([animal, who]) => {
+    const a = keyOf(animal, who);
+    const svg = portraitSvg(animal || null).replace(/#[0-9a-f]{6}/g, lookOf(who)).replace("<svg ", `<svg xmlns="${NS}" width="100" height="120" `);
     rasterize(svg, 34, 41).then((c) => {
       if (!c) return;
       cache[a] = c.toDataURL();
       document.querySelectorAll(`img.portrait-px[data-animal="${a}"]`).forEach((im) => { im.src = cache[a]; });
     });
   });
-  function portrait(animal) {
-    const key = ANIMALS.includes(animal) ? animal : "";
+  function portrait(animal, who) {
+    const key = keyOf(animal, who);
     return `<img class="px portrait-px" data-animal="${key}" alt="${animal || "미등록"} 증명사진" src="${cache[key] || ""}">`;
   }
 
