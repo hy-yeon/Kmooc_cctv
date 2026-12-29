@@ -13,7 +13,7 @@ const CFG = {
   MS_PER_MIN: 4000 / SPEED,     // 실제 4초 = 게임 1분
   END: 180,                     // 22:00 + 180분 = 01:00
   SPAWN_LAST: 150,              // 00:30 뒤에는 새 사건이 없다 (30분 안에 처리할 수 있도록)
-  GAPS: [7, 10],                // 다음 사건까지 (무작위)
+  GAPS: [7, 10, 11],               // 다음 사건까지 (무작위)
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 10, WRONG: -20, MISS: -20, SAFE_DECAY: 2, SAFE_EVERY: 10,   // 안전도: 정답 +20, 오답/놓침 -20, 10분마다 -1
  
@@ -38,7 +38,7 @@ const fresh = () => ({
   running: false, over: false, paused: 0,
   min: 0, last: 0, fatTicks: 0, safeTicks: 0,
   safety: CFG.SAFE_START, fatigue: CFG.FAT_START,
-  nextAt: 0,                    // 근무를 시작하자마자 첫 사건이 터진다. 그 뒤로는 15분 또는 30분마다
+  nextAt: 0,                    // 근무를 시작하자마자 첫 사건이 터진다. 그 뒤로는 CFG.GAPS 분마다
   pool: firstNotSleepy(shuffle(EVENT_LIST.slice())),
   sel: null,                    // 게시판 메모로 고른 사건 (행동은 이 사건에 적용된다)
   active: [],                   // { def, at, status: "alert" | "ring" | "ready", readyAt }
