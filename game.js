@@ -937,7 +937,7 @@ function openRules(onClose) {
 
 // ---- 근무 안내 (시작할 때 한 번): 그림 5장 ----
 const GUIDE = [
-  { title: "CCTV를 확인한다", sub: "이상한 것이 보이면 누른다", svg: `
+  { title: "CCTV를 확인한다", sub: "움직이는 동물이 보이면 누른다", svg: `
     <rect x="22" y="8" width="116" height="74" rx="6" fill="#2b2f38" stroke="#14161b" stroke-width="3"/>
     <rect x="30" y="15" width="100" height="58" fill="#3d4740"/>
     <rect x="30" y="52" width="100" height="21" fill="#26302e"/>
