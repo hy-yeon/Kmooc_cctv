@@ -915,8 +915,8 @@ function wakeUp(all, good) {
 // ---- 아파트 수칙 -------------------------------------------
 
 // ---- 야간 경비 수칙 메모지 (시작할 때 · 책장 아래 메모를 누르면 다시) ----
-function openRules(onClose, pause) {   // pause: 시작할 때만 true
-  const m = openModal({ title: "야간 경비 수칙", cls: "rules-win", onClose, pause });
+function openRules(onClose) {
+  const m = openModal({ title: "야간 경비 수칙", cls: "rules-win", onClose });
   const paper = mk("div", "rules-memo");
   paper.appendChild(mk("h4", "", "야간 경비 수칙"));
   const ol = mk("ol");
@@ -1160,7 +1160,7 @@ function start() {
   G.last = performance.now();
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 100);
-  openGuide(() => { if (G && !G.over) openRules(null, true); });
+  openGuide();
 }
 
 // 시작 화면 → 근무 시작. 첫 클릭이라 여기서 소리도 켠다.

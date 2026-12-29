@@ -32,11 +32,14 @@ const Tutorial = (() => {
     desc: "고슴도치가 이상할 만큼 밝게 빛나며 4층을 걸어가고 있다.",
     entry: [{ dt: -5, 위치: "4F 복도", 빛감지: "강함", 소리: 2, who: "따끔" }],
   };
-  const STRANGER = {
-    id: "T2", start: "phone", cam: "3F", title: "연습 · 3층 낯선 동물 민원", ledger: "출입표", answer: "report",
-    call: { who: "두부", animal: "펭귄", room: "302", text: "302호 두부예요. 3층 복도에 처음 보는 코알라가 서성이고 있어요. 우리 아파트 주민이 맞나요?" },
-    entry: [{ dt: -3, 위치: "3F 복도", 빛감지: "Off", 소리: 2, 호수: null, 동물: null }],
-  };
+  // 업무 게시판 설명에만 잠깐 붙이는 메모 3장 (처리할 수 없고, 설명이 끝나면 치운다)
+  const SAMPLES = [["2층 CCTV 이상 감지", 0], ["3층 소음 민원", 5], ["B1 CCTV 이상 감지", 9]];
+  function showSamples() {
+    G.min = 12;
+    G.active = SAMPLES.map(([title, at], i) => ({ def: { id: "S" + i, title }, at, status: "ready", readyAt: at }));
+    renderClock();
+  }
+  function clearSamples() { G.min = 0; G.active = []; renderClock(); }
 
   // ---------- 단계 ----------
   const q = (s) => document.querySelector(s);
@@ -46,22 +49,19 @@ const Tutorial = (() => {
   const tab = (id) => [...document.querySelectorAll(".cam-tab")].find((b) => b.textContent === id);
 
   const STEPS = [
-    { title: "튜토리얼에 오신 걸 환영해요!", text: "연습 사건 2건을 직접 처리하면서 게임 방법을 배워요.\n시간이 멈춰 있고 실패도 없으니 천천히 따라 하세요." },
+    { title: "튜토리얼에 오신 걸 환영해요!", text: "연습 사건 하나를 직접 처리하면서 게임 방법을 배워요.\n시간이 멈춰 있고 실패도 없으니 천천히 따라 하세요." },
     { at: ".clock-box", title: "시계", text: `근무는 밤 22:00부터 새벽 01:00까지예요.\n본 게임에서는 실제 4초가 게임 속 1분이에요.` },
     { at: ".meter.safety", title: "안전도", text: `아파트가 얼마나 안전한지 보여 줘요. 01:00에 ${CFG.SAFE_GOAL} 이상이면 성공, 0이 되면 바로 실패예요.\n가만히 있어도 ${CFG.SAFE_EVERY}분마다 ${CFG.SAFE_DECAY}씩 줄어요.` },
     { at: ".meter.fatigue", title: "피로도", text: `${CFG.FAT_EVERY}분마다 ${CFG.FAT_STEP}씩 쌓여요. ${CFG.BLUR_AT}을 넘으면 CCTV가 흐려지고, 100이 되면 바로 실패예요.` },
-    { at: "#btn-mute", title: "소리", text: "배경 음악과 효과음을 켜고 꺼요." },
     { at: "#btn-tutorial", title: "튜토리얼 버튼", text: "근무하다가 방법이 헷갈리면 누르세요. 하던 근무는 멈춰 두었다가 그대로 이어서 할 수 있어요." },
-    { at: "#view", title: "CCTV 화면", text: "아파트 각 층을 보여 줘요. 이상한 일이 생겨도 알림이 없으니, 화면을 바꿔 가며 직접 찾아야 해요." },
+    { at: "#view", title: "CCTV 화면", text: "아파트 각 층을 보여 줘요. 화면을 바꿔가며 움직이는 동물이 보이면 클릭해요." },
     { at: ".cam-btns", run: () => spawn(GLOW, 0), title: "카메라 바꾸기", text: "층 버튼이나 ◀ ▶ 를 눌러 다른 층을 봐요. 키보드 방향키 ← → 로도 바꿀 수 있어요." },
     { at: () => tab("4F"), until: () => G.cam === "4F", title: "4층을 보세요", text: "밝게 표시된 4F 버튼을 눌러 보세요." },
-    { at: "#view", until: has(".case-win"), hint: "고슴도치를 눌러요", title: "이상한 것을 누르세요", text: "고슴도치가 이상하게 빛나요! 고슴도치를 눌러 보세요.\n안 보이면 다시 나타날 때까지 잠깐 기다리세요." },
+    { at: "#view", until: has(".case-win"), hint: "고슴도치를 눌러요", title: "이상한 것을 누르세요", text: "움직이는 동물이 있어요! 고슴도치를 눌러 보세요.\n안 보이면 다시 나타날 때까지 잠깐 기다리세요." },
     { at: ".case-situation", title: "사건 처리 창", text: "이상한 것을 찾으면 이 창이 열려요. 여기에는 무슨 일이 있는지 나와요." },
     { at: ".case-left", title: "남은 시간", text: `사건은 ${CFG.LIMIT}분 안에 처리해야 해요. 놓치면 안전도가 ${-CFG.MISS} 줄어요.` },
     { at: ".case-book.entry", until: has(".book-window .lens-line"), title: "출입표 열기", text: "이제 근거를 찾을 차례예요. \"출입표 열기\"를 누르세요." },
     { at: ".book-spread", title: "출입표", text: "주민마다 한 페이지씩 있어요. 포스트잇 한 장이 기록 하나이고, 시간 · 위치 · 빛감지 · 소리가 적혀 있어요." },
-    { at: ".book-bar", title: "페이지 넘기기", text: "◀ ▶ 로 페이지를 넘기고, \"필터링 지우기\"로 고른 조건을 지워요.\n맨 뒤의 NaN 페이지에는 누구인지 모르는 기록이 모여 있어요." },
-    { at: ".lens-tabs", title: "필터링 버튼", text: "보고 싶은 기록만 골라 보는 방법이에요.\n· 같은 / 다른 내용: 값이 같거나 다른 기록\n· 보다 큰 / 작은 내용: 숫자를 비교\n· 묶어서 세기: 종류별로 몇 개인지 세고 그래프로 보기" },
     { at: () => chip("빛감지"), until: picked("빛감지"), title: "무엇으로 찾을까요?", text: "고슴도치가 너무 밝았으니 빛감지 기록을 확인해요. \"빛감지\"를 누르세요." },
     { at: () => chip("강함"), until: picked("강함"), title: "어떤 값을 찾을까요?", text: "빛감지는 보통 Off나 On이에요. 수상한 값인 \"강함\"을 누르세요." },
     { at: ".postit:not(.dim)", title: "근거를 찾았어요!", text: "조건에 맞는 기록만 밝게 남았어요. 고슴도치 따끔이 4F 복도를 지날 때 빛감지가 \"강함\"이었네요." },
@@ -74,21 +74,8 @@ const Tutorial = (() => {
     { at: "#act-broadcast", until: () => G.done.some((d) => d.def === GLOW), title: "방송하기", text: "빛감지가 \"강함\"이니 마이크를 눌러 방송을 내보내세요." },
     { at: ".meter.safety", title: "잘했어요!", text: `맞는 행동을 하면 안전도가 ${CFG.RIGHT} 올라요. 틀리면 ${-CFG.WRONG} 줄어요.\n정답 해설은 근무가 끝난 뒤에 볼 수 있어요.` },
     { at: "#rules-note", title: "수칙 메모", text: "수칙이 기억나지 않으면 언제든 여기를 눌러 다시 읽어요." },
-    { at: "#phone", run: () => { G.min = 8; spawn(STRANGER, 8); renderClock(); }, until: has(".call-win"), title: "전화가 왔어요!", text: "주민이 전화로 사건을 알려 주기도 해요. 울리는 전화기를 눌러 받으세요." },
-    { at: ".call-win .primary", until: has(".case-win"), title: "전화 내용 확인", text: "3층에 처음 보는 코알라가 있대요. 다 읽었으면 \"알겠습니다\"를 누르세요." },
-    { at: ".case-win .modal-close", until: () => !modal, title: "잠깐 창 닫기", text: "사건 처리 창은 닫아도 사라지지 않아요. \"닫기\"를 눌러 보세요." },
-    { at: ".task-card", until: has(".case-win"), title: "업무 게시판", text: "맡은 사건과 남은 시간이 메모로 붙어요. 사건이 여러 개면 처리할 메모를 눌러 골라요.\n메모를 눌러 사건을 다시 여세요." },
-    { at: ".case-book.entry", until: has(".book-window .lens-line"), title: "출입표 열기", text: "코알라가 주민인지 확인해 봐요. \"출입표 열기\"를 누르세요." },
-    { at: () => chip("동물"), until: picked("동물"), title: "동물로 찾기", text: "이번에는 \"동물\"을 누르세요." },
-    { at: ".lens-line .pickchips.val", title: "코알라가 없어요!", text: "출입표에 있는 동물이 모두 나왔는데 코알라는 없네요. 이 아파트 주민이 아니에요." },
-    { at: () => chip("비어 있음"), until: picked("비어 있음"), title: "빈 기록 찾기", text: "낯선 동물의 기록은 이름 없이 남아요. \"비어 있음\"을 누르세요." },
-    { at: ".postit:not(.dim)", title: "NaN 페이지", text: "누구인지 모르는 기록이 3F 복도에 있어요. NaN은 \"값이 비어 있다\"는 뜻이에요." },
-    { at: ".book-window .modal-close", until: has(".case-win"), title: "출입표 닫기", text: "\"닫기\"를 누르세요." },
-    { at: ".case-win .modal-close", until: () => !modal, title: "행동하러 가기", text: "출입표에 없는 동물은 \"신고한다\"예요. 창을 닫으세요." },
-    { at: "#phone", until: () => G.done.some((d) => d.def === STRANGER), title: "신고하기", text: "전화가 울리지 않을 때 전화기를 누르면 신고예요. 눌러 보세요!" },
-    { at: "#mug", title: "커피", text: `피로도를 최대 ${CFG.COFFEE_BASE + CFG.COFFEE_MORE} 낮춰요. 흔들리는 잔의 균형을 잡는 게임이에요.\n한 번 마시면 ${CFG.COFFEE_CD}분 뒤에 다시 마실 수 있어요.` },
-    { at: "#nap", title: "쪽잠", text: `근무 중 한 번만, 처리할 사건이 없을 때 00:00까지 잘 수 있어요. 숨은 악령 ${CFG.NAP_GHOSTS}마리를 모두 찾으면 피로도가 0이 돼요.\n하나만 찾으면 -${CFG.NAP_SOME}, 못 찾으면 +${CFG.NAP_BAD}이고, 자는 동안 ${CFG.NAP_MIN}분이 지나요.` },
-    { at: "#ramen", title: "컵라면", text: `근무 중 한 번만 먹을 수 있어요. 물을 알맞게 붓고 ${CFG.RAMEN_COOK}분 뒤에 다시 눌러 먹어요.\n물이 맞으면 피로도 -${CFG.RAMEN_GOOD}, 안 맞거나 너무 늦게 먹으면 +${CFG.RAMEN_BAD}이에요.` },
+    { at: ".task-board", run: () => showSamples(), title: "업무 게시판", text: "맡은 사건과 남은 시간이 메모로 붙어요.\n이렇게 사건이 여러 개면, 처리할 메모를 눌러서 골라요." },
+    { at: ["#mug", "#nap", "#ramen"], run: () => clearSamples(), title: "피로도 줄이기", text: "커피, 쪽잠, 컵라면을 누르면 미니게임이 시작돼요. 잘하면 피로도를 줄일 수 있어요.\n대신 쪽잠과 컵라면은 근무 중 한 번씩만 할 수 있어요." },
     { title: "튜토리얼 끝!", text: "01:00이 되면 정산서에서 결과와 사건별 정답 해설을 볼 수 있어요.\n이제 진짜 근무를 할 준비가 됐어요!" },
   ];
 
