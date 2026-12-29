@@ -5,6 +5,7 @@
 // ▶ 설명을 바꾸려면 STEPS 의 title / text 만 고치면 된다.
 //   at    : 밝게 비출 곳 (CSS 선택자, 또는 요소를 돌려주는 함수). 없으면 화면 가운데에 설명만
 //   until : 있으면 플레이어가 직접 눌러야 하는 단계. 참이 되면 다음으로 넘어간다. 없으면 "다음" 버튼
+//   hint  : 직접 누르는 단계의 오른쪽 아래 안내 (없으면 "밝은 곳을 눌러요")
 //   run   : 단계가 시작될 때 한 번 할 일
 // ============================================================
 const Tutorial = (() => {
@@ -54,7 +55,7 @@ const Tutorial = (() => {
     { at: "#view", title: "CCTV 화면", text: "아파트 각 층을 보여 줘요. 이상한 일이 생겨도 알림이 없으니, 화면을 바꿔 가며 직접 찾아야 해요." },
     { at: ".cam-btns", run: () => spawn(GLOW, 0), title: "카메라 바꾸기", text: "층 버튼이나 ◀ ▶ 를 눌러 다른 층을 봐요. 키보드 방향키 ← → 로도 바꿀 수 있어요." },
     { at: () => tab("4F"), until: () => G.cam === "4F", title: "4층을 보세요", text: "밝게 표시된 4F 버튼을 눌러 보세요." },
-    { at: "#view", until: has(".case-win"), title: "이상한 것을 누르세요", text: "고슴도치가 이상하게 빛나요! 고슴도치를 눌러 보세요.\n안 보이면 다시 나타날 때까지 잠깐 기다리세요." },
+    { at: "#view", until: has(".case-win"), hint: "고슴도치를 눌러요", title: "이상한 것을 누르세요", text: "고슴도치가 이상하게 빛나요! 고슴도치를 눌러 보세요.\n안 보이면 다시 나타날 때까지 잠깐 기다리세요." },
     { at: ".case-situation", title: "사건 처리 창", text: "이상한 것을 찾으면 이 창이 열려요. 여기에는 무슨 일이 있는지 나와요." },
     { at: ".case-left", title: "남은 시간", text: `사건은 ${CFG.LIMIT}분 안에 처리해야 해요. 놓치면 안전도가 ${-CFG.MISS} 줄어요.` },
     { at: ".case-book.entry", until: has(".book-window .lens-line"), title: "출입표 열기", text: "이제 근거를 찾을 차례예요. \"출입표 열기\"를 누르세요." },
@@ -139,7 +140,7 @@ const Tutorial = (() => {
     ui.no.textContent = `${i + 1} / ${STEPS.length}`;
     ui.next.textContent = !last ? "다음 ▶" : saved ? "하던 근무 이어 하기 ▶" : "근무 시작 ▶";
     ui.next.classList.toggle("hidden", !!s.until); ui.skip.classList.toggle("hidden", last);
-    ui.box.classList.toggle("do", !!s.until);
+    ui.box.classList.toggle("do", !!s.until); ui.box.dataset.hint = s.hint || "밝은 곳을 눌러요";
     frame();
     if (!s.until) ui.next.focus({ preventScroll: true });
   }

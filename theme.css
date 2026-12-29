@@ -226,5 +226,5 @@ select.dd { background-color: var(--ac); border-color: var(--ac); }
 .tut-foot { display: flex; align-items: center; gap: 10px; }
 .tut-no { color: var(--mut); font-size: .85rem; white-space: nowrap; }
 .tut-foot .primary { margin-left: auto; }
-.tut-box.do .tut-foot::after { content: "밝은 곳을 눌러요"; margin-left: auto; color: var(--ac); font-size: .9rem; }
+.tut-box.do::after { content: attr(data-hint); position: absolute; right: 16px; bottom: 14px; color: var(--ac); font-size: .9rem; }
 @media (max-width: 760px) { .topbar-right { flex-wrap: wrap; } }
