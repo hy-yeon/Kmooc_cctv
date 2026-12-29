@@ -1100,12 +1100,26 @@ function caseReview(list) {
   return box;
 }
 
+function courseLink(text) {
+  const a = mk("a", "course-link", text); a.href = COURSE.url; a.target = "_blank"; a.rel = "noopener";
+  return a;
+}
+// 강좌 안내: 해결한 사건 수를 보여 주고 강좌로 잇는다
+function courseCard(right) {
+  const card = mk("section", "course");
+  card.appendChild(mk("h2", "", right ? `데이터로 사건 ${right}건을 해결했어요!` : "데이터 속 단서, 더 잘 찾고 싶다면"));
+  card.appendChild(mk("p", "", COURSE.blurb));
+  card.appendChild(courseLink(`${COURSE.name} 강좌 보기 ↗`));
+  return card;
+}
+
 function showSummary(success, reason) {
   const m = openModal({ title: success ? "근무 종료 · 성공!" : "근무 종료 · 실패", cls: "summary", pause: true, noClose: true });
-  m.body.appendChild(mk("p", "choice-banner " + (success ? "ok" : "bad"),
-    reason || (success ? `01:00 근무 완료! 안전도 ${G.safety}로 아파트를 지켜 냈어요.` : `01:00 근무 종료. 안전도 ${G.safety} — 목표(${CFG.SAFE_GOAL})에 못 미쳤어요.`)));
   const cases = G.done.filter((r) => !r.auto);
   const right = cases.filter((r) => r.correct).length, wrong = cases.filter((r) => !r.missed && !r.correct).length, missed = cases.filter((r) => r.missed).length;
+  m.body.appendChild(courseCard(right));
+  m.body.appendChild(mk("p", "choice-banner " + (success ? "ok" : "bad"),
+    reason || (success ? `01:00 근무 완료! 안전도 ${G.safety}로 아파트를 지켜 냈어요.` : `01:00 근무 종료. 안전도 ${G.safety} — 목표(${CFG.SAFE_GOAL})에 못 미쳤어요.`)));
   m.body.appendChild(mk("p", "sum-stats", `처리한 사건 ${cases.length}건 · 올바른 판단 ${right} · 아쉬운 판단 ${wrong} · 놓침 ${missed}  |  최종 안전도 ${G.safety} · 피로도 ${G.fatigue}`));
 
   m.body.appendChild(mk("h3", "", "안전도 · 피로도 그래프"));
@@ -1129,17 +1143,10 @@ function showSummary(success, reason) {
   m.body.appendChild(mk("h3", "", "사건별 정답 해설"));
   m.body.appendChild(caseReview(cases.slice().sort((a, b) => a.at - b.at)));
 
-  const course = mk("div", "course");
-  course.appendChild(mk("h2", "", "이 분석, 직접 코드로 해 보고 싶다면"));
-  course.appendChild(mk("p", "", COURSE.blurb));
-  const link = mk("a", "course-link", `${COURSE.name} 강좌 보기 ↗`); link.href = COURSE.url; link.target = "_blank"; link.rel = "noopener";
-  course.appendChild(link);
-  m.body.appendChild(course);
-
   const a = mk("div", "check-actions end");
   const again = mk("button", "primary big", "다시 근무하기 ↻"); again.type = "button";
   again.addEventListener("click", () => { closeModal(); start(); });
-  a.appendChild(again);
+  a.append(again, courseLink("강좌 보러 가기 ↗"));
   m.body.appendChild(a);
   again.focus({ preventScroll: true });
   m.body.scrollTop = 0;
@@ -1204,6 +1211,7 @@ el.ramen.addEventListener("click", ramen);
 el.nap.addEventListener("click", nap);
 $("btn-start").addEventListener("click", begin);
 el.btnMute.addEventListener("click", toggleMute);
+$("intro-course").appendChild(courseLink(`${COURSE.name} ↗`));
 Inv.onLens = (l) => { if (G && G.running) G.lenses.push(Object.assign({ min: G.min }, l)); };
 setupView();
 

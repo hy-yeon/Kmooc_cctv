@@ -200,7 +200,7 @@ select.dd { background-color: var(--ac); border-color: var(--ac); }
 }
 @media (max-width: 760px) {
   #intro { padding: 20px 16px; background-position: 62% center; } #intro h1 { font-size: 1.7rem; }
-  .intro-lead { padding: 6px 8px; background: rgba(11, 16, 14, .86); }
+  .intro-lead, .intro-for { padding: 6px 8px; background: rgba(11, 16, 14, .86); }
   .topbar { padding: 8px 10px; } .topbar-right { gap: 8px; } .meter { gap: 6px; margin: 0; font-size: .8rem; } .m-bar { width: 72px; } .icon-btn { padding: 6px 8px; font-size: .75rem; }
   .cam-btns { gap: 8px; } .pan { width: 40px; flex: none; } .cam-tabs { gap: 3px; } .cam-tab { min-width: 36px; padding: 6px 4px; }
   .desk-top .nap-btn { left: 17%; } .desk-top .mic-btn { left: 34%; } .desk-top .ramen-btn { left: 46%; } .mug-cd, .phone-label, .pencil-btn span, .mic-btn span { padding: 2px 4px; font-size: .7rem; }
@@ -228,3 +228,15 @@ select.dd { background-color: var(--ac); border-color: var(--ac); }
 .tut-foot .primary { margin-left: auto; }
 .tut-box.do::after { content: attr(data-hint); position: absolute; right: 16px; bottom: 14px; color: var(--ac); font-size: .9rem; }
 @media (max-width: 760px) { .topbar-right { flex-wrap: wrap; } }
+
+/* 정산서의 강좌 안내 */
+.course { margin: 0 0 16px; padding: 18px 20px; background: #14231f; border: 3px solid var(--ac); border-radius: 0; text-align: center; word-break: keep-all; }
+.course h2 { color: var(--ac); font-size: 1.35rem; }
+.course-link { border-radius: 0; background: var(--ac); color: #14120a; box-shadow: 0 4px 0 #0008; }
+.end .course-link { display: inline-flex; align-items: center; background: transparent; color: var(--ac); border: 2px solid currentColor; box-shadow: none; }
+.course-link:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* 시작 화면의 강좌 이름 */
+.intro-course { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; font-weight: 700; color: var(--paper); word-break: keep-all; }
+.intro-course .course-link { padding: 6px 12px; background: #0b1413; color: var(--ac); border: 2px solid var(--ac); box-shadow: none; }
+.intro-for { max-width: 600px; margin: 0 0 14px; color: var(--paper); text-shadow: 2px 2px 0 var(--edge); word-break: keep-all; }
