@@ -16,7 +16,7 @@
       <p class="intro-lead">CCTV 카메라와 출입표 장부를 비교하며 아파트를 안전하게 지켜주세요!</p>
       <ol class="intro-rules">
         <li>근무시간: 밤 <b>22:00</b> 부터 새벽 <b>01:00</b> 까지 근무.</li>
-        <li>각 층의 <b>CCTV</b> 화면을 보면서 이상한 것을 찾아 누른다.</li>
+        <li>각 층의 <b>CCTV</b> 화면을 보면서 움직이는 동물을 찾아 누른다.</li>
         <li>각 사건은 사건의 유형에 따라 <b>알맞은 행동</b>을 취해야 한다.</li>
         <li>유형을 파악하기 위해 <b>출입부</b>에서 필터링을 통해 적절한 데이터를 찾는다.</li>
         <li><b>안전도</b>는 높게, <b>피로도</b>는 낮게 유지한다.</li>
@@ -37,6 +37,7 @@
             <span class="m-label">피로도</span>
             <span class="m-bar"><i id="fatigue-fill"></i><em class="m-mark" style="left:70%"></em></span>
           </span>
+          <button id="btn-tutorial" class="icon-btn" type="button">튜토리얼</button>
           <button id="btn-mute" class="icon-btn" type="button" aria-pressed="false">소리 켜짐</button>
         </span>
       </header>
@@ -129,7 +130,7 @@
     </section>
   </main>
 
-  <!-- 순서 중요: 기본 기록 → 사건 → 증명사진 → 장부 조사 → 3D(three.js) → CCTV → 소리 → 게임 엔진 -->
+  <!-- 순서 중요: 기본 기록 → 사건 → 증명사진 → 장부 조사 → 3D(three.js) → CCTV → 소리 → 게임 엔진 → 튜토리얼 -->
   <script src="data.js"></script>
   <script src="events.js"></script>
   <script src="portraits.js"></script>
@@ -138,5 +139,6 @@
   <script src="scenes.js"></script>
   <script src="sound.js"></script>
   <script src="game.js"></script>
+  <script src="tutorial.js"></script>
 </body>
 </html>

@@ -274,7 +274,7 @@ const Inv = (() => {
   // 같은 주민(who)의 줄끼리 한 페이지로. 미등록은 호수별로 한 페이지. 순서는 호수 순(같은 호수는 명부 순), 호수가 빈 페이지는 맨 뒤
   function pagesOf(rows) {
     const map = new Map();
-    RESIDENTS.forEach((x) => map.set(x.key, { who: x.key, first: { 호수: x.room, 동물: x.animal }, rows: [] }));   // 기록이 아직 없어도 주민 페이지는 처음부터 있다
+    Ledger.residents.forEach((x) => map.set(x.key, { who: x.key, first: { 호수: x.room, 동물: x.animal }, rows: [] }));   // 기록이 아직 없어도 주민 페이지는 처음부터 있다
     rows.forEach((r) => {
       const key = r.who || "?" + (r.호수 ?? "") + (r.동물 ?? "");
       if (!map.has(key)) map.set(key, { who: r.who, first: r, rows: [] });
@@ -292,7 +292,7 @@ const Inv = (() => {
     const page = mk("article", "book-page" + (pg.who ? "" : " unknown") + (dim ? " dim" : ""));
     const head = mk("div", "page-head");
     const photo = mk("div", "id-photo");
-    photo.innerHTML = portraitPx(pg.first.동물);
+    photo.innerHTML = portraitPx(pg.first.동물, pg.who);
     const info = mk("dl", "page-info");
     if (pg.who) info.append(mk("dt", "", "이름"), mk("dd", "", pg.who));          // 같은 동물이라도 이름으로 구분된다
     table.columns.filter((c) => c !== spec.main && !spec.rest.includes(c)).forEach((c) => {

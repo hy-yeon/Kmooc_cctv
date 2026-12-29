@@ -31,6 +31,16 @@ const RESIDENTS = [
   // 305호는 빈집
 ];
 
+// ---------- 같은 동물 구분용 털색 ----------
+// 주민 key → { 동물 그림의 기본색: 이 주민의 색 }. 증명사진(portraits.js)과 CCTV(scenes.js)가 같이 쓴다.
+// 여기 없는 주민은 기본색이다: 밤톨(갈색 햄스터) · 치즈(주황 고양이) · 바라(갈색 카피바라)
+const LOOKS = {
+  콩이: { "#d9a066": "#2f4a94", "#f3e3c3": "#c9d6f2", "#b5523b": "#d9a441" },                          // 남색 햄스터
+  나비: { "#e08a3c": "#6f7787", "#b9652a": "#454b59", "#f6d7a8": "#dfe3ea", "#5b6b3a": "#8a3f5c" },     // 회색 고양이
+  물결: { "#9a6b45": "#7f9bb0", "#7a5235": "#566f84", "#2f6b5a": "#b5793a" },                          // 푸른 회색 카피바라
+};
+const lookOf = (who) => (color) => (LOOKS[who] || {})[color] || color;
+
 // ---------- 기본 출입 기록 ----------
 // who: 주민 key. [시각, 위치, 빛감지, 소리, who]
 const ENTRY_BASE = [
@@ -139,7 +149,8 @@ const COURSE = { name: "데이터 과학의 EDA와 시각화", url: "https://www
 // ---------- 장부(표) 만들기 · 사건 기록 붙이기 ----------
 // 행의 숨은 칸: id, who(주민 key — 책 페이지를 나눌 때 쓴다)
 const Ledger = (() => {
-  const residentOf = (who) => RESIDENTS.find((x) => x.key === who) || null;
+  let set = { residents: RESIDENTS, entry: ENTRY_BASE };         // 지금 쓰는 데이터 (튜토리얼은 자기 것을 넣는다)
+  const residentOf = (who) => set.residents.find((x) => x.key === who) || null;
   let seq = 0;
 
   function entryRow(time, place, light, sound, who, room, animal) {
@@ -168,10 +179,11 @@ const Ledger = (() => {
     { key: "entry",    title: "출입표",   varName: "df_entry",    columns: ENTRY_COLUMNS,    rows: [] },
   ];
 
-  function reset() {
+  function reset(data) {
+    set = data || { residents: RESIDENTS, entry: ENTRY_BASE };
     seq = 0;
     TABLES[0].rows.length = 0;
-    ENTRY_BASE.forEach(([t, p, l, s, w]) => TABLES[0].rows.push(entryRow(t, p, l, s, w)));
+    set.entry.forEach(([t, p, l, s, w]) => TABLES[0].rows.push(entryRow(t, p, l, s, w)));
     sort();
   }
   function sort() {
@@ -185,7 +197,11 @@ const Ledger = (() => {
   }
 
   reset();
-  return { TABLES, reset, addEventRows, stamp };
+  // 하던 근무의 장부를 치워 두었다가 돌려놓는다 (튜토리얼)
+  const save = () => ({ set, seq, rows: TABLES[0].rows.slice() });
+  function load(s) { set = s.set; seq = s.seq; TABLES[0].rows.splice(0, Infinity, ...s.rows); }
+
+  return { TABLES, reset, addEventRows, stamp, save, load, get residents() { return set.residents; } };
 })();
 
 const TABLES = Ledger.TABLES;

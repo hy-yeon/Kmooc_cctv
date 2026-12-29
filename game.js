@@ -13,7 +13,7 @@ const CFG = {
   MS_PER_MIN: 4000 / SPEED,     // 실제 4초 = 게임 1분
   END: 180,                     // 22:00 + 180분 = 01:00
   SPAWN_LAST: 150,              // 00:30 뒤에는 새 사건이 없다 (30분 안에 처리할 수 있도록)
-  GAPS: [7, 10],                // 다음 사건까지 (무작위)
+  GAPS: [7, 10, 11],               // 다음 사건까지 (무작위)
   LIMIT: 30,                    // 사건 처리 제한 시간(분)
   SAFE_START: 50, SAFE_GOAL: 60, RIGHT: 10, WRONG: -20, MISS: -20, SAFE_DECAY: 2, SAFE_EVERY: 10,   // 안전도: 정답 +20, 오답/놓침 -20, 10분마다 -1
  
@@ -38,7 +38,7 @@ const fresh = () => ({
   running: false, over: false, paused: 0,
   min: 0, last: 0, fatTicks: 0, safeTicks: 0,
   safety: CFG.SAFE_START, fatigue: CFG.FAT_START,
-  nextAt: 0,                    // 근무를 시작하자마자 첫 사건이 터진다. 그 뒤로는 15분 또는 30분마다
+  nextAt: 0,                    // 근무를 시작하자마자 첫 사건이 터진다. 그 뒤로는 CFG.GAPS 분마다
   pool: firstNotSleepy(shuffle(EVENT_LIST.slice())),
   sel: null,                    // 게시판 메모로 고른 사건 (행동은 이 사건에 적용된다)
   active: [],                   // { def, at, status: "alert" | "ring" | "ready", readyAt }
@@ -422,7 +422,7 @@ function answerPhone(ev) {
   const c = ev.def.call;
   const m = openModal({ title: `☎ 전화 · ${c.room}호 ${c.who} (${c.animal})`, cls: "call-win" });
   const row = mk("div", "call-row");
-  const ph = mk("div", "call-photo"); ph.innerHTML = portraitPx(c.animal);
+  const ph = mk("div", "call-photo"); ph.innerHTML = portraitPx(c.animal, c.who);
   row.append(ph, mk("p", "call-text", "“" + c.text + "”"));
   m.body.appendChild(row);
   const a = mk("div", "check-actions end");
@@ -449,7 +449,7 @@ function openCase(ev) {
   m.body.appendChild(top);
   const sit = mk("div", "case-situation");
   if (d.call) {
-    const ph = mk("div", "call-photo small"); ph.innerHTML = portraitPx(d.call.animal);
+    const ph = mk("div", "call-photo small"); ph.innerHTML = portraitPx(d.call.animal, d.call.who);
     sit.append(ph, mk("p", "", `${d.call.room}호 ${d.call.who}: “${d.call.text}”`));
   } else sit.appendChild(mk("p", "", d.desc));
   m.body.appendChild(sit);
@@ -915,8 +915,8 @@ function wakeUp(all, good) {
 // ---- 아파트 수칙 -------------------------------------------
 
 // ---- 야간 경비 수칙 메모지 (시작할 때 · 책장 아래 메모를 누르면 다시) ----
-function openRules(onClose, pause) {   // pause: 시작할 때만 true
-  const m = openModal({ title: "야간 경비 수칙", cls: "rules-win", onClose, pause });
+function openRules(onClose) {
+  const m = openModal({ title: "야간 경비 수칙", cls: "rules-win", onClose });
   const paper = mk("div", "rules-memo");
   paper.appendChild(mk("h4", "", "야간 경비 수칙"));
   const ol = mk("ol");
@@ -937,7 +937,7 @@ function openRules(onClose, pause) {   // pause: 시작할 때만 true
 
 // ---- 근무 안내 (시작할 때 한 번): 그림 5장 ----
 const GUIDE = [
-  { title: "CCTV를 확인한다", sub: "이상한 것이 보이면 누른다", svg: `
+  { title: "CCTV를 확인한다", sub: "움직이는 동물이 보이면 누른다", svg: `
     <rect x="22" y="8" width="116" height="74" rx="6" fill="#2b2f38" stroke="#14161b" stroke-width="3"/>
     <rect x="30" y="15" width="100" height="58" fill="#3d4740"/>
     <rect x="30" y="52" width="100" height="21" fill="#26302e"/>
@@ -1160,7 +1160,7 @@ function start() {
   G.last = performance.now();
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 100);
-  openGuide(() => { if (G && !G.over) openRules(null, true); });
+  openGuide();
 }
 
 // 시작 화면 → 근무 시작. 첫 클릭이라 여기서 소리도 켠다.
@@ -1170,7 +1170,7 @@ function begin() {
   Sfx.unlock();
   Sfx.click();
   CctvView.fit();
-  start();
+  Tutorial.open();          // 게임을 열 때마다 튜토리얼부터. 끝나면 start(). "다시 근무하기"는 바로 start()
 }
 
 function toggleMute() {

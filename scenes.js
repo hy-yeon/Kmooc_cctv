@@ -89,9 +89,9 @@ const CctvView = (() => {
     return [put(parent, box(size, size, size * 0.5), m, -x, y, z), put(parent, box(size, size, size * 0.5), m, x, y, z)];
   }
 
-  function hamster(tint) {
-    const g = new THREE.Group();
-    const fur = lambert(tint || 0xd9a066), cream = lambert(0xf3e3c3), pink = lambert(0xe8a0a0);
+  function hamster(who) {
+    const g = new THREE.Group(), look = lookOf(who);
+    const fur = lambert(look("#d9a066")), cream = lambert(look("#f3e3c3")), pink = lambert(0xe8a0a0);
     const body = new THREE.Group(); g.add(body);
     put(body, ball(0.3), fur, 0, 0.28, 0, 1.05, 0.9, 1.25);
     put(body, ball(0.2), cream, 0, 0.2, 0.22, 1.1, 0.8, 0.9);                 // 배·볼
@@ -230,9 +230,9 @@ const CctvView = (() => {
     return g;
   }
 
-  function cat() {
-    const g = new THREE.Group();
-    const fur = lambert(0xe08a3c), light = lambert(0xf6d7a8), dk = lambert(0xb9652a), pink = lambert(0xe8a0a0);
+  function cat(who) {
+    const g = new THREE.Group(), look = lookOf(who);
+    const fur = lambert(look("#e08a3c")), light = lambert(look("#f6d7a8")), dk = lambert(look("#b9652a")), pink = lambert(0xe8a0a0);
     const body = new THREE.Group(); g.add(body);
     put(body, ball(0.34), fur, 0, 0.5, 0, 1, 1.15, 0.85);
     put(body, ball(0.2), light, 0, 0.44, 0.2, 1, 1.1, 0.6);
@@ -315,9 +315,9 @@ const CctvView = (() => {
   };
 
   // ---------- 새 동물 · 물건 ----------
-  function capybara() {
-    const g = new THREE.Group();
-    const fur = lambert(0x9a6b45), dark = lambert(0x7a5235);
+  function capybara(who) {
+    const g = new THREE.Group(), look = lookOf(who);
+    const fur = lambert(look("#9a6b45")), dark = lambert(look("#7a5235"));
     const body = new THREE.Group(); g.add(body);
     put(body, box(1.2, 0.62, 0.7), fur, 0, 0.36, 0);
     const head = new THREE.Group(); head.position.set(0.72, 0.52, 0); body.add(head);
@@ -586,7 +586,7 @@ const CctvView = (() => {
     },
     // 1F 소파에서 조는 카피바라
     E05(root) {
-      const c = capybara(); c.position.set(3.0, 0.55, 0.15); c.rotation.y = -0.25; c.scale.setScalar(1.15); root.add(c);
+      const c = capybara("바라"); c.position.set(3.0, 0.55, 0.15); c.rotation.y = -0.25; c.scale.setScalar(1.15); root.add(c);
       return { targets: [c], update(t) { breathe(c, t * 0.5, 0.05); c.userData.head.rotation.z = -0.15 + Math.sin(t * 0.8) * 0.06; } };
     },
     // 1F 로비에서 신문을 읽는 낯선 여우 (출입표에 없는 동물)
@@ -594,9 +594,9 @@ const CctvView = (() => {
       const f = fox(); f.position.set(1.2, 0, 0.4); f.rotation.y = -0.2; f.scale.setScalar(1.3); root.add(f);
       return { targets: [f], update(t) { breathe(f, t * 0.5, 0.04); f.userData.head.rotation.z = Math.sin(t * 0.7) * 0.08; f.userData.tail.rotation.z = Math.sin(t * 1.5) * 0.25; } };
     },
-    // 5F 관리사무소 앞 복도를 서성이는 나비 (전화를 받으면 화면에 나타난다)
+    // 5F 관리사무소 앞 복도를 서성이는 치즈 (전화를 받으면 화면에 나타난다)
     E21(root) {
-      const c = cat(); c.scale.setScalar(1.3); root.add(c);
+      const c = cat("치즈"); c.scale.setScalar(1.3); root.add(c);
       return {
         targets: [c],
         update(t) {
@@ -618,21 +618,21 @@ const CctvView = (() => {
     // ---- 사건 E02~E31 중 새로 만든 것들 (동물 모델은 위의 것을 다시 쓴다) ----
     // 2F 복도를 뛰어다니는 카피바라
     E02(root) {
-      const c = capybara(); c.scale.setScalar(1.15); root.add(c);
+      const c = capybara("바라"); c.scale.setScalar(1.15); root.add(c);
       return { targets: [c], update(t) { const k = Math.sin(t * 1.1); c.position.set(-1 + k * 4.5, Math.abs(Math.sin(t * 9)) * 0.1, 0.6); c.rotation.y = Math.cos(t * 1.1) > 0 ? 0 : Math.PI; breathe(c, t * 3, 0.05); } };
     },
     // B1 택배실을 돌아다니는 햄스터
-    E03(root) { return wanderer(root, hamster(), 1.7, 1.0, 0.7); },
+    E03(root) { return wanderer(root, hamster("밤톨"), 1.7, 1.0, 0.7); },
     // 4F 런닝머신 위에 서 있는 코코
     E06(root) {
       const g = gecko(); g.position.set(-5.4, 0.25, 0.3); g.scale.setScalar(1.2); root.add(g);
       return { targets: [g], update(t) { breathe(g, t, 0.02); g.userData.tail.rotation.z = Math.sin(t * 1.3) * 0.2; } };
     },
     // 2F 복도를 걸어가는 햄스터
-    E08(root) { return wanderer(root, hamster(), 1.7, 0.6, 0.8); },
+    E08(root) { return wanderer(root, hamster("밤톨"), 1.7, 0.6, 0.8); },
     // 1F 정문으로 들어오는 고양이
     E13(root) {
-      const c = cat(); c.scale.setScalar(1.3); root.add(c);
+      const c = cat("나비"); c.scale.setScalar(1.3); root.add(c);
       return { targets: [c], update(t) { const k = Math.min(1, (t % 8) / 5); c.position.set(-5.2 + k * 2.2, 0, 0.1 + k * 1.4); c.rotation.y = 0.5; const s = Math.sin(t * 6) * (k < 1 ? 1 : 0); c.userData.legs[0].rotation.x = s * 0.5; c.userData.legs[1].rotation.x = -s * 0.5; c.userData.tail.rotation.z = Math.sin(t * 1.6) * 0.3; breathe(c, t, 0.03); } };
     },
     // 2F 복도를 서성이는 낯선 여우
@@ -643,15 +643,15 @@ const CctvView = (() => {
       return { targets: [k], update(t) { breathe(k, t, 0.03); k.rotation.y = Math.sin(t * 0.4) * 0.5; } };
     },
     // 2F 복도를 서성이는 햄스터 (기록은 다른 층)
-    E23(root) { return wanderer(root, hamster(), 1.7, 0.2, 0.6); },
+    E23(root) { return wanderer(root, hamster("콩이"), 1.7, 0.2, 0.6); },
     // 4F 사우나 문 앞의 나비
     E24(root) {
-      const g = cat(); g.position.set(2.6, 0, 0.8); g.scale.setScalar(1.3); g.rotation.y = -0.4; root.add(g);
+      const g = cat("나비"); g.position.set(2.6, 0, 0.8); g.scale.setScalar(1.3); g.rotation.y = -0.4; root.add(g);
       return { targets: [g], update(t) { breathe(g, t, 0.03); g.userData.tail.rotation.z = Math.sin(t * 1.4) * 0.3; } };
     },
-    // B1 택배실에 가만히 서 있는 카피바라 바라
+    // B1 택배실에 가만히 서 있는 카피바라 물결
     E18(root) {
-      const c = capybara(); c.position.set(-3.4, 0, 0.9); c.scale.setScalar(1.15); root.add(c);
+      const c = capybara("물결"); c.position.set(-3.4, 0, 0.9); c.scale.setScalar(1.15); root.add(c);
       return { targets: [c], update(tm) { breathe(c, tm * 0.5, 0.05); c.userData.head.rotation.z = Math.sin(tm * 0.8) * 0.05; } };
     },
     // 2F 뒤로 걷는 게코도마뱀
@@ -749,6 +749,7 @@ const CctvView = (() => {
   };
   ACTORS.E25 = ACTORS.E01;      // 5층 그림자도 같은 모습
   ACTORS.E20 = ACTORS.E01;      // 전화로 들은 3층 그림자도 화면에 보인다
+  ACTORS.T1 = ACTORS.E12;   // 튜토리얼 연습 사건 (tutorial.js)
   ACTORS.E19 = ACTORS.E01;      // 3층 그림자도 B1 그림자와 같은 모습 (shortcut: 3F 시점에서 위치가 어색하면 따로 만들 것)
 
   // ---------- 준비 / 구역 전환 / 루프 ----------
