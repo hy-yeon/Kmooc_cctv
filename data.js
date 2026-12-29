@@ -139,7 +139,8 @@ const COURSE = { name: "데이터 과학의 EDA와 시각화", url: "https://www
 // ---------- 장부(표) 만들기 · 사건 기록 붙이기 ----------
 // 행의 숨은 칸: id, who(주민 key — 책 페이지를 나눌 때 쓴다)
 const Ledger = (() => {
-  const residentOf = (who) => RESIDENTS.find((x) => x.key === who) || null;
+  let set = { residents: RESIDENTS, entry: ENTRY_BASE };         // 지금 쓰는 데이터 (튜토리얼은 자기 것을 넣는다)
+  const residentOf = (who) => set.residents.find((x) => x.key === who) || null;
   let seq = 0;
 
   function entryRow(time, place, light, sound, who, room, animal) {
@@ -168,10 +169,11 @@ const Ledger = (() => {
     { key: "entry",    title: "출입표",   varName: "df_entry",    columns: ENTRY_COLUMNS,    rows: [] },
   ];
 
-  function reset() {
+  function reset(data) {
+    set = data || { residents: RESIDENTS, entry: ENTRY_BASE };
     seq = 0;
     TABLES[0].rows.length = 0;
-    ENTRY_BASE.forEach(([t, p, l, s, w]) => TABLES[0].rows.push(entryRow(t, p, l, s, w)));
+    set.entry.forEach(([t, p, l, s, w]) => TABLES[0].rows.push(entryRow(t, p, l, s, w)));
     sort();
   }
   function sort() {
@@ -185,7 +187,11 @@ const Ledger = (() => {
   }
 
   reset();
-  return { TABLES, reset, addEventRows, stamp };
+  // 하던 근무의 장부를 치워 두었다가 돌려놓는다 (튜토리얼)
+  const save = () => ({ set, seq, rows: TABLES[0].rows.slice() });
+  function load(s) { set = s.set; seq = s.seq; TABLES[0].rows.splice(0, Infinity, ...s.rows); }
+
+  return { TABLES, reset, addEventRows, stamp, save, load, get residents() { return set.residents; } };
 })();
 
 const TABLES = Ledger.TABLES;

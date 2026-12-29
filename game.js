@@ -1170,7 +1170,7 @@ function begin() {
   Sfx.unlock();
   Sfx.click();
   CctvView.fit();
-  start();
+  Tutorial.open();          // 게임을 열 때마다 튜토리얼부터. 끝나면 start(). "다시 근무하기"는 바로 start()
 }
 
 function toggleMute() {

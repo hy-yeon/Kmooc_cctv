@@ -212,3 +212,19 @@ select.dd { background-color: var(--ac); border-color: var(--ac); }
   .wall-switch img.switch { width: 39px; height: 54px; } .wall-switch img.hat { width: 117px; }
 }
 @media (prefers-reduced-motion: reduce) { #intro { background-image: url(art/intro-still.webp); } .phone.ringing .phone-img { animation: none; } }
+
+/* 튜토리얼: 설명하는 곳만 밝게 */
+.tut-dim { position: fixed; inset: 0; z-index: 8000; width: 100%; height: 100%; pointer-events: none; }
+.tut-dim .d { fill: rgba(3, 8, 6, .72); fill-rule: evenodd; }
+.tut-dim .r { fill: none; stroke: var(--ac); stroke-width: 3; }
+.tut-box { position: fixed; z-index: 8001; box-sizing: border-box; width: min(400px, calc(100vw - 16px)); padding: 14px 16px; background: var(--pan); color: var(--tx); border: 3px solid var(--ac); box-shadow: 0 6px 0 var(--edge); }
+#tut-skip { position: absolute; top: 8px; right: 8px; padding: 6px; background: none; color: var(--mut); border: 0; box-shadow: none; font-size: .8rem; }   /* "다음"과 떨어진 위쪽 구석에 작게: 실수로 누르지 않게 */
+#tut-skip:hover { color: var(--tx); text-decoration: underline; }
+.tut-box:focus { outline: none; }
+.tut-title { display: block; padding-right: 84px; color: var(--ac); font-size: 1.15rem; }
+.tut-text { margin: 8px 0 12px; line-height: 1.65; white-space: pre-line; word-break: keep-all; }
+.tut-foot { display: flex; align-items: center; gap: 10px; }
+.tut-no { color: var(--mut); font-size: .85rem; white-space: nowrap; }
+.tut-foot .primary { margin-left: auto; }
+.tut-box.do .tut-foot::after { content: "밝은 곳을 눌러요"; margin-left: auto; color: var(--ac); font-size: .9rem; }
+@media (max-width: 760px) { .topbar-right { flex-wrap: wrap; } }

@@ -749,6 +749,7 @@ const CctvView = (() => {
   };
   ACTORS.E25 = ACTORS.E01;      // 5층 그림자도 같은 모습
   ACTORS.E20 = ACTORS.E01;      // 전화로 들은 3층 그림자도 화면에 보인다
+  ACTORS.T1 = ACTORS.E12; ACTORS.T2 = ACTORS.E09;   // 튜토리얼 연습 사건 (tutorial.js)
   ACTORS.E19 = ACTORS.E01;      // 3층 그림자도 B1 그림자와 같은 모습 (shortcut: 3F 시점에서 위치가 어색하면 따로 만들 것)
 
   // ---------- 준비 / 구역 전환 / 루프 ----------
